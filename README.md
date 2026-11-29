@@ -44,6 +44,8 @@ The examples below assume the executable is named `tque` and is on PATH. Otherwi
 
 ## CLI
 
+For command details and option tables, see [Commands](docs/user-manual.md#commands), [Add and edit options](docs/user-manual.md#add-and-edit-options), and [Listing, searching, and sorting](docs/user-manual.md#listing-searching-and-sorting) in the user manual.
+
 ```text
 tque add "Prepare release" --due +7d
 tque add "Implement storage" --parent 1 -p 50

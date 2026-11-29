@@ -42,6 +42,8 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 
 ## CLI
 
+コマンドの詳細とオプション表は、利用マニュアルの[コマンド一覧](docs/user-manual.ja.md#コマンド一覧)、[追加・編集の属性](docs/user-manual.ja.md#追加編集の属性)、[一覧・検索・並べ替え](docs/user-manual.ja.md#一覧検索並べ替え)を参照してください。
+
 実行ファイルをPATHの通った場所へ配置した場合の例です。例のIDは、追加時に表示された実際のIDに読み替えてください。
 
 表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。変更先にタスクがあれば間の番号を1つずらし、親子・依存関係は固定の内部IDで維持します。保存形式はschema 4です。schema 2・3のデータは読み込みだけでは書き換えず、初回の内容変更時に原本を `tasks.schema2.backup` または `tasks.schema3.backup` に残してschema 4へ移行します。0.5.2以前はschema 4を読み込めません。
