@@ -46,8 +46,10 @@ The examples below assume the executable is named `tque` and is on PATH. Otherwi
 
 For command details and option tables, see [Commands](docs/user-manual.md#commands), [Add and edit options](docs/user-manual.md#add-and-edit-options), and [Listing, searching, and sorting](docs/user-manual.md#listing-searching-and-sorting) in the user manual.
 
+Use `new` to create a top-level task. Use `add --parent ID` to create a child; the parent is required. `new` accepts the same creation attribute options except `--parent`. Replace previous parentless calls to `tque add "Title"` with `tque new "Title"`. Omitting `--parent ID` from `add` is a usage error (exit code 2).
+
 ```text
-tque add "Prepare release" --due +7d
+tque new "Prepare release" --due +7d
 tque add "Implement storage" --parent 1 -p 50
 tque add "Integration tests" --parent 1 --dep 2
 tque ls --all --tree
@@ -113,6 +115,8 @@ Enter saves an attribute; Esc cancels. Empty date or dependency input clears it.
 
 To manage several projects, put each project's tasks under a top-level task and start with `tque --root NAME_OR_ID` to show only that task and its descendants. Any task can be the root. If several titles match, the TUI asks which one to open. `tque ls --root NAME_OR_ID` limits a listing the same way. In the TUI, the root and its descendants start expanded; add `--collapse-done` to keep completed tasks collapsed.
 
+Use `-r` for `--root` and `-c` for `--collapse-done`, for example `tque -r Blog -c` or `tque ls -r Blog`.
+
 The TUI starts with every parent collapsed, showing only top-level tasks. Expanding a parent shows its immediate children; deeper parents stay collapsed. Reloading with `r` keeps your expanded/collapsed state.
 
 Filtered trees retain ancestors as `[context]`; they are excluded from the match count. `!dep` means an incomplete dependency; `!` after a due date marks an overdue incomplete task.
@@ -142,12 +146,12 @@ The `test-and-package` workflow runs on branch pushes, `v*` tag pushes, pull req
 ZIP names use the version in `VERSION`:
 
 ```text
-tque-0.6.3-windows-amd64.zip
-tque-0.6.3-windows-arm64.zip
-tque-0.6.3-darwin-amd64.zip
-tque-0.6.3-darwin-arm64.zip
-tque-0.6.3-linux-amd64.zip
-tque-0.6.3-linux-arm64.zip
+tque-0.7.0-windows-amd64.zip
+tque-0.7.0-windows-arm64.zip
+tque-0.7.0-darwin-amd64.zip
+tque-0.7.0-darwin-arm64.zip
+tque-0.7.0-linux-amd64.zip
+tque-0.7.0-linux-arm64.zip
 ```
 
 `darwin` means macOS. Each ZIP contains a directory with the same base name, containing `tque.exe` on Windows or `tque` on macOS/Linux, both README languages, CHANGELOG, the complete docs directory (both manuals, design/review records, verification notes, checklists, and configuration examples), the application license, and dependency licenses. Unix executables are archived with execute permissions.
@@ -156,9 +160,9 @@ In GitHub, open **Actions → test-and-package → a successful run → Artifact
 
 ### Publish a version-tag release
 
-Push a tag named exactly as the contents of `VERSION`, such as `0.6.3`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
+Push a tag named exactly as the contents of `VERSION`, such as `0.7.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
 
-After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 0.6.3` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
+After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 0.7.0` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
 
 Only a **tag push** publishes a release. Branch pushes, pull requests, and manual workflow dispatch only build artifacts. The release job alone receives `contents: write` through the built-in `GITHUB_TOKEN`; no personal access token is needed. An existing release is not overwritten on reruns. If uploading fails, inspect the existing release/draft and assets before retrying. Tag creation and pushing remain explicit maintainer actions. See [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
 

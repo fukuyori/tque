@@ -41,7 +41,7 @@ func TestNoteCommands(t *testing.T) {
 		}
 		return v.Note
 	}
-	exec("add", "親", "--note", "一行の備考")
+	exec("new", "親", "--note", "一行の備考")
 	exec("add", "子", "--parent", "1", "--dep", "1", "--due", "today")
 	if note("1") != "一行の備考" || note("2") != "" {
 		t.Fatal(note("1"), note("2"))
@@ -80,7 +80,7 @@ func TestNoteCommands(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"edit", "2", "--note", "a", "--note-file", file},
-		{"add", "x", "--note", "none"},
+		{"new", "x", "--note", "none"},
 		{"show"},
 		{"show", "x"},
 	} {

@@ -48,8 +48,10 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 
 表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。変更先にタスクがあれば間の番号を1つずらし、親子・依存関係は固定の内部IDで維持します。保存形式はschema 4です。schema 2・3のデータは読み込みだけでは書き換えず、初回の内容変更時に原本を `tasks.schema2.backup` または `tasks.schema3.backup` に残してschema 4へ移行します。0.5.2以前はschema 4を読み込めません。
 
+最上位（第一階層）のタスクは `new` で作成します。`add` は子タスク用で、`--parent ID` が必須です。`new` でも、親指定以外の作成用属性フラグを使用できます。 従来の親指定なしの `tque add "タイトル"` は、`tque new "タイトル"` に置き換えてください。`add` で `--parent ID` を省略すると、引数エラー（終了コード2）になります。
+
 ```text
-tque add "リリース準備" --due +7d
+tque new "リリース準備" --due +7d
 tque add "保存処理を実装" --parent 1 -p 50
 tque add "結合テスト" --parent 1 --dep 2
 tque ls --all --tree
@@ -110,6 +112,8 @@ tque rm 1 --cascade
 
 複数のプロジェクトを管理するには、プロジェクトごとに最上位のタスクを作り、`tque --root 名前またはID`で起動すると、そのタスクと子孫だけを表示します。起点には任意のタスクを指定できます。同じタイトルが複数ある場合はTUIで選択します。`tque ls --root 名前またはID`でも同じ範囲に絞り込めます。TUIの起点表示では起点と子孫をすべて展開します。`--collapse-done`を併用すると、完了したタスクの下は折り畳んで表示します。
 
+`--root` は `-r`、`--collapse-done` は `-c` と短く指定できます（例: `tque -r ブログ -c`、`tque ls -r ブログ`）。
+
 TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最上位のタスクだけを表示します。親を展開すると直下の子が表示され、さらに下の親は折り畳まれたままです。`r`で再読み込みしても開閉状態は維持されます。
 
 検索・絞り込み中は一致したタスクの祖先を`[context]`で残します。一致件数には祖先を含めません。`!dep`は依存待ち、期日末尾の`!`は未完了の期限超過です。詳細で未完了の依存先IDを確認できます。
@@ -137,12 +141,12 @@ Windowsの絶対パス例は`"D:/tque-data"`です。相対パスはconfig.json�
 `test-and-package`はブランチpush、`v*`タグのpush、pull request、手動実行で起動します。`VERSION`を検査し、Windows・macOS・Linuxでのテスト成功後、Ubuntu上で各OSのamd64／arm64向けに6種類のZIPを作成します。バージョンは`VERSION`から取得します。
 
 ```text
-tque-0.6.3-windows-amd64.zip
-tque-0.6.3-windows-arm64.zip
-tque-0.6.3-darwin-amd64.zip
-tque-0.6.3-darwin-arm64.zip
-tque-0.6.3-linux-amd64.zip
-tque-0.6.3-linux-arm64.zip
+tque-0.7.0-windows-amd64.zip
+tque-0.7.0-windows-arm64.zip
+tque-0.7.0-darwin-amd64.zip
+tque-0.7.0-darwin-arm64.zip
+tque-0.7.0-linux-amd64.zip
+tque-0.7.0-linux-arm64.zip
 ```
 
 `darwin`はmacOSです。ZIP内の同名ディレクトリに、アプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`）、英語・日本語のREADME、CHANGELOG、docs全体（両言語の操作マニュアル・設計／レビュー記録・検証記録・チェックリスト・設定例）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
@@ -151,9 +155,9 @@ GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** 
 
 ### バージョンタグによるRelease公開
 
-`VERSION`の値と同じ名前のタグをpushします。例えば`0.6.3`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
+`VERSION`の値と同じ名前のタグをpushします。例えば`0.7.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
 
-3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 0.6.3`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
+3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 0.7.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
 
 公開するのは**タグのpush時だけ**です。ブランチpush・pull request・手動実行ではArtifactsの作成までに留めます。公開ジョブだけに組込み`GITHUB_TOKEN`の`contents: write`を付与し、個人アクセストークンは不要です。再実行しても既存Releaseを上書きしません。アップロードが失敗した場合は、残ったRelease／下書きと添付内容を確認してから再試行してください。タグの作成・pushは利用者が明示的に行います。[GitHub CLIのRelease作成仕様](https://cli.github.com/manual/gh_release_create)を参照しています。
 

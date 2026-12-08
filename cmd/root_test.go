@@ -24,7 +24,7 @@ func run(home string, args ...string) (string, error) {
 }
 func TestListHideDone(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"add", "linux pending"}, {"add", "linux completed"}, {"done", "2"}} {
+	for _, args := range [][]string{{"new", "linux pending"}, {"new", "linux completed"}, {"done", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -49,7 +49,7 @@ func TestListHideDone(t *testing.T) {
 
 func TestCommands(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"add", "親", "--due", "today"}, {"add", "子", "--parent", "1", "-p", "60"}, {"edit", "1", "--dep", "2"}, {"done", "2"}, {"done", "1"}, {"undone", "1"}, {"undone", "2"}, {"edit", "2", "-p", "60"}} {
+	for _, args := range [][]string{{"new", "親", "--due", "today"}, {"add", "子", "--parent", "1", "-p", "60"}, {"edit", "1", "--dep", "2"}, {"done", "2"}, {"done", "1"}, {"undone", "1"}, {"undone", "2"}, {"edit", "2", "-p", "60"}} {
 		if out, e := run(h, args...); e != nil {
 			t.Fatal(args, out, e)
 		}
@@ -78,7 +78,7 @@ func TestCommands(t *testing.T) {
 	if _, e := run(h, "rm", "1", "--cascade"); e != nil {
 		t.Fatal(e)
 	}
-	if out, e := run(h, "add", "after"); e != nil || !strings.Contains(out, "#1") {
+	if out, e := run(h, "new", "after"); e != nil || !strings.Contains(out, "#1") {
 		t.Fatal(out, e)
 	}
 }
@@ -100,7 +100,7 @@ func TestParentCompletionAndManualProgress(t *testing.T) {
 		}
 		return rows
 	}
-	exec("add", "parent")
+	exec("new", "parent")
 	exec("add", "child", "--parent", "1", "-p", "100")
 	for _, progress := range []string{"0", "100"} {
 		exec("edit", "1", "-p", progress)
@@ -149,7 +149,7 @@ func TestOfflineHelpAndUsage(t *testing.T) {
 			t.Fatal(args, e)
 		}
 	}
-	for _, args := range [][]string{{"ls", "--tree", "--json"}, {"edit", "1"}, {"add", "x", "--due", "none"}, {"edit", "1", "--dep", "none,2"}, {"--tui", "ls"}, {"ls", "--sort", "bad"}, {"ls", "--ready", "--blocked"}} {
+	for _, args := range [][]string{{"ls", "--tree", "--json"}, {"edit", "1"}, {"new", "x", "--due", "none"}, {"edit", "1", "--dep", "none,2"}, {"--tui", "ls"}, {"ls", "--sort", "bad"}, {"ls", "--ready", "--blocked"}} {
 		if _, e := run(h, args...); ExitCode(e) != 2 {
 			t.Fatal(args, e)
 		}
@@ -170,7 +170,7 @@ func TestTreeBranches(t *testing.T) {
 
 func TestRootOption(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"add", "Blog"}, {"add", "Design", "--parent", "1"}, {"add", "Draft", "--parent", "2"}, {"add", "Work"}, {"add", "design", "--parent", "4"}} {
+	for _, args := range [][]string{{"new", "Blog"}, {"add", "Design", "--parent", "1"}, {"add", "Draft", "--parent", "2"}, {"new", "Work"}, {"add", "design", "--parent", "4"}} {
 		if out, e := run(h, args...); e != nil {
 			t.Fatal(args, out, e)
 		}
@@ -179,6 +179,9 @@ func TestRootOption(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if e != nil || len(lines) != 2 || !strings.HasPrefix(lines[0], "2 [ ] Design") || !strings.HasPrefix(lines[1], "└─ 3 [ ] Draft") {
 		t.Fatalf("%q %v", out, e)
+	}
+	if short, err := run(h, "ls", "--all", "--tree", "-r", "2"); err != nil || short != out {
+		t.Fatal(short, err)
 	}
 	out, e = run(h, "ls", "--root", " Work ", "--json")
 	var rows []engine.View
@@ -197,7 +200,7 @@ func TestRootOption(t *testing.T) {
 	if _, e := run(h, "ls", "--root", "missing"); ExitCode(e) != 1 || !strings.Contains(e.Error(), "NotFound") {
 		t.Fatal(e)
 	}
-	for _, args := range [][]string{{"ls", "--root", "  "}, {"--root", ""}, {"--root", "a\tb"}, {"add", "x", "--root", "1"}, {"done", "1", "--root", "1"}, {"--collapse-done"}, {"--tui", "--collapse-done"}, {"ls", "--root", "1", "--collapse-done"}} {
+	for _, args := range [][]string{{"ls", "--root", "  "}, {"--root", ""}, {"--root", "a\tb"}, {"new", "x", "--root", "1"}, {"done", "1", "--root", "1"}, {"--collapse-done"}, {"--tui", "--collapse-done"}, {"ls", "--root", "1", "--collapse-done"}, {"-c"}, {"--tui", "-c"}, {"ls", "-r", "1", "-c"}, {"add", "x", "--parent", "1", "-r", "1"}, {"new", "x", "-r", "1"}, {"done", "1", "-r", "1"}, {"-r", ""}, {"ls", "-r", "  "}} {
 		if _, e := run(h, args...); ExitCode(e) != 2 {
 			t.Fatal(args, e)
 		}
@@ -208,7 +211,7 @@ func TestRootOption(t *testing.T) {
 	for _, tc := range []struct {
 		args     []string
 		collapse bool
-	}{{[]string{"--root", "  Blog "}, false}, {[]string{"--tui", "--root", "Blog"}, false}, {[]string{"--root", "Blog", "--collapse-done"}, true}, {[]string{"--collapse-done", "--tui", "--root", "Blog"}, true}} {
+	}{{[]string{"--root", "  Blog "}, false}, {[]string{"--tui", "--root", "Blog"}, false}, {[]string{"--root", "Blog", "--collapse-done"}, true}, {[]string{"--collapse-done", "--tui", "--root", "Blog"}, true}, {[]string{"-r", "  Blog "}, false}, {[]string{"-r", "Blog", "-c"}, true}, {[]string{"--root", "Blog", "-c"}, true}, {[]string{"-r", "Blog", "--collapse-done"}, true}, {[]string{"-c", "--tui", "-r", "Blog"}, true}} {
 		got, gotCollapse = "", !tc.collapse
 		c = New(Options{Version: "test", Home: func() (string, error) { return h, nil }, RunTUI: func(_ context.Context, _ engine.Service, _ string, root string, collapseDone bool) error {
 			got, gotCollapse = root, collapseDone
@@ -225,9 +228,9 @@ func TestRootOption(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(h, ".tque", "config.json"), []byte("broken"), 0600)
-	for _, args := range [][]string{{"--root", "x", "--help"}, {"ls", "--root", "x", "--help"}} {
-		if out, e := run(h, args...); e != nil || out == "" {
-			t.Fatal(args, e)
+	for _, args := range [][]string{{"--root", "x", "--help"}, {"ls", "--root", "x", "--help"}, {"-r", "x", "-c", "--help"}, {"ls", "-r", "x", "--help"}} {
+		if out, e := run(h, args...); e != nil || !strings.Contains(out, "-r, --root") || (args[0] != "ls" && !strings.Contains(out, "-c, --collapse-done")) {
+			t.Fatal(args, out, e)
 		}
 	}
 }
@@ -258,7 +261,7 @@ func TestReportCommittedResultWithCleanupError(t *testing.T) {
 
 func TestTreeGroupSpacing(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"add", "RootA"}, {"add", "ChildA", "--parent", "1"}, {"add", "RootC"}, {"add", "RootD"}} {
+	for _, args := range [][]string{{"new", "RootA"}, {"add", "ChildA", "--parent", "1"}, {"new", "RootC"}, {"new", "RootD"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -279,7 +282,7 @@ func TestTreeGroupSpacing(t *testing.T) {
 
 func TestNameSort(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"add", "Zebra"}, {"add", "Apple"}, {"add", "あ"}, {"add", "Apple"}, {"add", "子B", "--parent", "2"}, {"add", "子A", "--parent", "2"}} {
+	for _, args := range [][]string{{"new", "Zebra"}, {"new", "Apple"}, {"new", "あ"}, {"new", "Apple"}, {"add", "子B", "--parent", "2"}, {"add", "子A", "--parent", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -310,7 +313,7 @@ func TestNameSort(t *testing.T) {
 
 func TestRenumberCLI(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"add", "first"}, {"add", "second"}, {"add", "third"}, {"add", "child", "--parent", "3", "--dep", "1,2"}, {"done", "2"}} {
+	for _, args := range [][]string{{"new", "first"}, {"new", "second"}, {"new", "third"}, {"add", "child", "--parent", "3", "--dep", "1,2"}, {"done", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}

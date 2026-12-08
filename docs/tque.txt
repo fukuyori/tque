@@ -109,9 +109,14 @@ type Task struct {
 
 ### 4.1 コマンド一覧
 
+最上位（第一階層）のタスクは`new <title>`、子タスクは`add <title> --parent ID`で作成する。`add`の`--parent ID`は必須で、省略時は引数エラー（終了コード2）。従来の親指定なしの`add`は`new`に置き換える。`new`は`--parent`を受け付けず、それ以外の作成属性は`add`と共通とする。
+
+TUI起動と`ls`の`--root`には短縮形`-r`を使用できる。TUI起動専用の`--collapse-done`には`-c`を使用でき、`--root`（`-r`）との併用を必須とする。
+
 | コマンド | 引数・主要フラグ | 処理内容 |
 | --- | --- | --- |
-| `tque` | なし (または `--tui`) | TUIダッシュボードを起動 |
+| `tque` | `--tui`、`-r, --root <IDまたはタイトル>`、`-c, --collapse-done` | TUIダッシュボードを起動（フラグなしでも起動） |
+| `tque new` | `<title>`、親指定以外の作成属性 | 最上位（親なし）のタスクを作成 |
 | `tque add` | `<title>`<br>
 
 <br>`-s, --start <date>`<br>
@@ -120,9 +125,9 @@ type Task struct {
 
 <br>`-p, --progress <0-100>`<br>
 
-<br>`--parent <id>`<br>
+<br>`--parent <id>`（必須）<br>
 
-<br>`--dep <id...>` | 新規タスクの登録 |
+<br>`--dep <id...>` | 指定した親の子タスクを作成 |
 | `tque edit` | `<id>`<br>
 
 <br>`-t, --title <str>`<br>
@@ -139,13 +144,13 @@ type Task struct {
 | `tque done` | `<id>` | タスクを完了にする (`status: done`, `progress: 100`) |
 | `tque undone` | `<id>` | タスクを未完了に戻す (`status: todo`) |
 | `tque rm` | `<id>` (`--cascade`) | タスクを削除 (子タスクがある場合は `--cascade` が必要) |
-| `tque ls` | `--tree`, `--all`, `--blocked`, `--json` | タスク一覧の出力 |
+| `tque ls` | `--tree`, `--all`, `--blocked`, `--json`, `-r, --root <IDまたはタイトル>` | タスク一覧の出力 |
 
 ### 4.2 コマンド実行例
 
 ```bash
-# タスク追加
-$ tque add "全体設計" -s today -d +7d
+# 最上位のタスクを作成
+$ tque new "全体設計" -s today -d +7d
 [+] Created task #1: 全体設計
 
 # 親子関係・依存関係を持つサブタスク追加

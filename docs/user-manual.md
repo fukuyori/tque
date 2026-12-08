@@ -2,7 +2,7 @@
 
 [English](user-manual.md) | [日本語](user-manual.ja.md)
 
-Applies to tque 0.6.0.
+Applies to tque 0.7.0.
 
 tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both interfaces use the same saved data. This manual is in English; it does not change the language of messages displayed by the application.
 
@@ -44,6 +44,7 @@ tque
 tque --tui
 tque --help
 tque --version
+tque new --help
 tque add --help
 ```
 
@@ -64,10 +65,12 @@ Each confirmed change is saved immediately. There is no separate save-on-exit ac
 
 ### In the CLI
 
-IDs 1, 2, and 3 below assume an empty data store and commands executed in order. If you already have tasks, use the actual IDs reported by `add`.
+Create a top-level task with `tque new "Title"` and a child with `tque add "Title" --parent ID`. `add` requires `--parent ID`.
+
+IDs 1, 2, and 3 below assume an empty data store and commands executed in order. If you already have tasks, use the actual IDs reported by `new` or `add`.
 
 ```text
-tque add "Prepare a document" --due +7d
+tque new "Prepare a document" --due +7d
 tque add "Plan the outline" --parent 1
 tque add "Write the text" --parent 1 --dep 2
 tque ls --all --tree
@@ -79,12 +82,12 @@ tque ls --ready
 
 ## Worked example: preparing a document
 
-This example starts with an empty store and follows three tasks through to completion. `>` marks a command to type; omit that marker when running it. Lines below each command are actual output. With existing data, replace IDs `1`, `2`, and `3` with the IDs reported by `add`. Running this after the previous example adds another set of tasks; you do not need to erase existing data.
+This example starts with an empty store and follows three tasks through to completion. `>` marks a command to type; omit that marker when running it. Lines below each command are actual output. With existing data, replace IDs `1`, `2`, and `3` with the IDs reported by `new` or `add`. Running this after the previous example adds another set of tasks; you do not need to erase existing data.
 
 ### 1. Create a parent, children, and a dependency
 
 ```text
-> tque add "Prepare a document"
+> tque new "Prepare a document"
 [+] Created task #1: Prepare a document
 > tque add "Plan the outline" --parent 1
 [+] Created task #2: Plan the outline
@@ -234,6 +237,8 @@ At startup, every task with children is collapsed and only top-level tasks are s
 
 ### Showing one project (`--root`)
 
+Use `-r` for `--root` and `-c` for `--collapse-done`, for example `tque -r Blog -c` or `tque ls -r Blog`.
+
 To manage several projects, create one top-level task per project and add the project's tasks beneath it. Start the TUI with `--root` to show only one task and its descendants:
 
 ```text
@@ -263,7 +268,8 @@ If another process changed the data, the TUI reloads current data and preserves 
 
 | Command | Purpose |
 | --- | --- |
-| tque add "Title" | Create a task |
+| tque new "Title" | Create a top-level task |
+| tque add "Title" --parent ID | Create a child of the specified task |
 | tque edit ID attribute-options | Change specified attributes |
 | tque done ID | Complete a task |
 | tque undone ID | Reopen a task |
@@ -295,19 +301,21 @@ Storage uses schema 4, which adds the note to schema 3. Schema 2 and 3 data is m
 
 ### Add and edit options
 
+Use `new` to create a top-level task. Use `add --parent ID` to create a child; the parent is required. `new` accepts the same creation attribute options except `--parent`. Replace previous parentless calls to `tque add "Title"` with `tque new "Title"`. Omitting `--parent ID` from `add` is a usage error (exit code 2).
+
 | Option | Value |
 | --- | --- |
 | -t, --title | Title; edit only |
 | -s, --start | Start date |
 | -d, --due | Due date |
 | -p, --progress | 0–100 or auto |
-| --parent | Parent task ID |
+| --parent | Parent task ID; required for `add`, unavailable for `new` |
 | --dep | Dependency IDs; comma-separated and repeatable |
 | -n, --note | Note |
 | --note-file | UTF-8 file to read the note from; `-` reads standard input |
 
 ```text
-tque add "Check behavior" --start today --due +3d -p 20
+tque new "Check behavior" --start today --due +3d -p 20
 tque edit 3 --title "Write the first draft" --start today --due +5d
 tque edit 3 --dep 2,4 --dep 5
 tque edit 3 --parent 1
@@ -316,7 +324,7 @@ tque edit 3 --parent none --dep none --start none --due none
 
 Omitted attributes remain unchanged during `edit`. Editing dependencies replaces the entire list rather than appending to it. The dependency example sets IDs 2, 4, and 5; they must exist.
 
-Use `none` to clear parent, dependencies, start date, due date, or note with `edit` only. When adding a task, omit unwanted attributes. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
+Use `none` to clear parent, dependencies, start date, due date, or note with `edit` only. When creating a task with `new` or `add`, omit unwanted optional attributes; `add` always requires `--parent`. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
 
 Titles must contain 1–200 Unicode code points after trimming surrounding whitespace. Control characters, including tabs and newlines, are rejected. Quote titles that contain spaces.
 
@@ -325,7 +333,7 @@ Titles must contain 1–200 Unicode code points after trimming surrounding white
 Each task can hold a note of multi-line text.
 
 ```text
-tque add "Research" --note "A one-line note"
+tque new "Research" --note "A one-line note"
 tque edit 3 --note-file memo.txt
 Get-Content memo.txt -Raw | tque edit 3 --note-file -
 tque show 3
@@ -367,7 +375,7 @@ N must be between 0 and 36500. Dates do not include a time. If both dates exist,
 | --sort id | ID order; default |
 | --sort due | Due-date order; undated last, ID breaks ties |
 | --json | Output a JSON array |
-| --root VALUE | Only that task and its descendants. VALUE is an ID or exact title; if several tasks match, the command fails and lists them with their IDs |
+| -r, --root VALUE | Only that task and its descendants. VALUE is an ID or exact title; if several tasks match, the command fails and lists them with their IDs |
 
 In every sort order, a task appears below the tasks it depends on. `--sort` decides the order of tasks that have no dependency between them. The TUI list follows the same rule.
 
@@ -402,7 +410,7 @@ Do not combine `--tree` with `--json`, or `--ready` with `--blocked`. JSON is a 
 
 Immediately after a command, inspect `$LASTEXITCODE` in PowerShell, `$?` in Bash/Zsh, or `$status` in Fish.
 
-If saving succeeds but lock cleanup fails, the CLI prints the saved result (including a newly assigned ID), reports `saved; unlock failed` on standard error, and exits with code 1. This does not mean the change was rolled back. Inspect the data before any retry; do not automatically repeat `add` on every nonzero exit.
+If saving succeeds but lock cleanup fails, the CLI prints the saved result (including a newly assigned ID), reports `saved; unlock failed` on standard error, and exits with code 1. This does not mean the change was rolled back. Inspect the data before any retry; do not automatically repeat `new` or `add` on every nonzero exit.
 
 ## Hierarchy, dependencies, and progress
 

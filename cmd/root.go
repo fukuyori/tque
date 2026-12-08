@@ -51,7 +51,9 @@ func New(o Options) *cobra.Command {
 	}
 	var forceTUI bool
 	root := &cobra.Command{Use: "tque", Short: "階層・依存関係・進捗を管理するタスクキュー", Version: o.Version, SilenceUsage: true, SilenceErrors: true, CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true}}
-	root.PersistentFlags().BoolVar(&forceTUI, "tui", false, "TUIを起動")
+	root.Long = "階層・依存関係・進捗を管理するタスクキュー。\n引数なしでTUIを起動します。最上位（第一階層）のタスクはnew、子タスクはadd --parent IDで作成します。"
+	root.Example = "  tque new \"リリース準備\" --due +7d\n  tque add \"保存処理を実装\" --parent 1\n  tque -r 1 -c\n  tque ls -r 1 --tree"
+	root.PersistentFlags().BoolVar(&forceTUI, "tui", false, "TUIを起動（サブコマンドとの併用不可）")
 	root.Args = func(_ *cobra.Command, args []string) error {
 		if len(args) > 0 {
 			return usage("unknown command %q", args[0])
@@ -59,8 +61,8 @@ func New(o Options) *cobra.Command {
 		return nil
 	}
 	root.SetFlagErrorFunc(func(_ *cobra.Command, e error) error { return usage("%v", e) })
-	root.Flags().String("root", "", "起点タスクのIDまたはタイトル（その子孫だけを表示）")
-	root.Flags().Bool("collapse-done", false, "--rootと併用。完了したタスクの下を折り畳んで表示")
+	root.Flags().StringP("root", "r", "", "起点タスクのIDまたはタイトル（その子孫だけを表示）")
+	root.Flags().BoolP("collapse-done", "c", false, "--root（-r）必須。起動時に完了したタスクの下を折り畳んで表示")
 	rootValue := func(c *cobra.Command) (string, error) {
 		if !c.Flags().Changed("root") {
 			return "", nil
@@ -110,10 +112,19 @@ func New(o Options) *cobra.Command {
 		}
 		return nil
 	}
-	for _, op := range []string{"add", "edit", "done", "undone", "rm"} {
-		c := &cobra.Command{Use: op + " <id>", Short: map[string]string{"add": "タスクを追加", "edit": "属性を編集", "done": "完了にする", "undone": "未完了に戻す", "rm": "タスクを削除"}[op]}
-		if op == "add" {
-			c.Use = "add <title>"
+	for _, op := range []string{"new", "add", "edit", "done", "undone", "rm"} {
+		creating := op == "new" || op == "add"
+		c := &cobra.Command{Use: op + " <id>", Short: map[string]string{"new": "最上位のタスクを作成", "add": "子タスクを追加（--parent必須）", "edit": "属性を編集", "done": "完了にする", "undone": "未完了に戻す", "rm": "タスクを削除"}[op]}
+		if creating {
+			c.Use = op + " <title>"
+			if op == "add" {
+				c.Use += " --parent ID"
+				c.Long = "指定した親の下に子タスクを作成します。--parent IDは必須です。\n最上位（第一階層）のタスクを作成するにはnewを使用してください。"
+				c.Example = "  tque add \"保存処理を実装\" --parent 1 -p 50\n  tque add \"結合テスト\" --parent 1 --dep 2"
+			} else {
+				c.Long = "最上位（第一階層）の親を持たないタスクを作成します。\n--parentは指定できません。開始日・期日・進捗・依存先・備考はaddと同じように指定できます。\n子タスクを作成するにはadd --parent IDを使用してください。"
+				c.Example = "  tque new \"リリース準備\" --due +7d\n  tque new \"調査\" --note-file memo.txt"
+			}
 		}
 		c.Args = func(_ *cobra.Command, a []string) error {
 			if len(a) != 1 {
@@ -121,15 +132,26 @@ func New(o Options) *cobra.Command {
 			}
 			return nil
 		}
-		if op == "add" || op == "edit" {
+		if creating || op == "edit" {
+			if op != "new" {
+				parentHelp := "親タスクのID（noneで親子関係を解除）"
+				if op == "add" {
+					parentHelp = "親タスクのID（必須。最上位の作成にはnewを使用）"
+				}
+				c.Flags().String("parent", "", parentHelp)
+			}
 			attributeFlags(c, op == "edit")
 		}
 		if op == "rm" {
 			c.Flags().Bool("cascade", false, "子孫も削除")
 		}
 		c.RunE = func(c *cobra.Command, a []string) error {
+			if op == "add" && !c.Flags().Changed("parent") {
+				return usage("add requires --parent ID; use new to create a top-level task")
+			}
 			r := engine.Request{Op: op}
-			if op == "add" {
+			if creating {
+				r.Op = "add"
 				r.Patch.Title = &a[0]
 			} else {
 				id, e := engine.ID(a[0])
@@ -138,12 +160,12 @@ func New(o Options) *cobra.Command {
 				}
 				r.ID = id
 			}
-			if op == "add" || op == "edit" {
-				p, e := parsePatch(c, op == "add")
+			if creating || op == "edit" {
+				p, e := parsePatch(c, creating)
 				if e != nil {
 					return e
 				}
-				if op == "add" {
+				if creating {
 					p.Title = &a[0]
 				}
 				r.Patch = p
@@ -189,12 +211,22 @@ func New(o Options) *cobra.Command {
 		}
 		return nil
 	}}
-	for _, f := range []string{"all", "tree", "blocked", "json", "due-today", "overdue", "ready"} {
-		list.Flags().Bool(f, false, f)
+	list.Long = "未完了のタスクを一覧表示します。--allで完了済みも含め、--root（-r）で指定したタスクと子孫に絞り込みます。\n--collapse-done（-c）はTUI起動専用のため指定できません。"
+	list.Example = "  tque ls --all --tree\n  tque ls -r 1 --hide-done\n  tque ls --ready --json"
+	for _, f := range []struct{ name, help string }{
+		{"all", "完了済みのタスクも表示"},
+		{"tree", "親子関係をツリー表示（--jsonとの併用不可）"},
+		{"blocked", "未完了の依存先があるタスクを表示（--readyとの併用不可）"},
+		{"json", "JSON形式で出力（--treeとの併用不可）"},
+		{"due-today", "期日が今日以前の未完了タスクを表示"},
+		{"overdue", "期日が今日より前の未完了タスクを表示"},
+		{"ready", "未完了の依存先がなく開始日を迎えた未完了タスクを表示（開始日なしも対象）"},
+	} {
+		list.Flags().Bool(f.name, false, f.help)
 	}
 	list.Flags().String("search", "", "タイトルの部分一致検索")
 	list.Flags().Bool("hide-done", false, "完了タスクを除外（--allより優先）")
-	list.Flags().String("root", "", "起点タスクのIDまたはタイトル（その子孫だけを表示）")
+	list.Flags().StringP("root", "r", "", "起点タスクのIDまたはタイトル（その子孫だけを表示）")
 	list.Flags().String("sort", "id", "id、due または name")
 	_ = list.RegisterFlagCompletionFunc("sort", fixed("id", "due", "name"))
 	list.RunE = func(c *cobra.Command, _ []string) error {
@@ -331,7 +363,6 @@ func attributeFlags(c *cobra.Command, edit bool) {
 	c.Flags().StringP("start", "s", "", "開始日")
 	c.Flags().StringP("due", "d", "", "期日")
 	c.Flags().StringP("progress", "p", "", "0..100 または auto")
-	c.Flags().String("parent", "", "親ID")
 	c.Flags().StringArray("dep", nil, "依存ID（カンマ区切り・繰返し可）")
 	c.Flags().StringP("note", "n", "", "備考")
 	c.Flags().String("note-file", "", "備考を読み込むUTF-8ファイル（- は標準入力）")
