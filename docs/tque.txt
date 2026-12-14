@@ -1,3 +1,5 @@
+> 2026-12-14追記：保存形式は第2階層単位の分割形式へ変更した。保存に関する現行仕様は `docs/split-task-storage.md`、操作手順は `docs/user-manual.ja.md` を参照。以下の旧保存形式の説明より、この追記と参照先を優先する。
+
 # ソフトウェア基本設計書: tque
 
 ## 1. 概要 (Overview)
@@ -18,7 +20,7 @@
 * **CLIフレームワーク**: `[github.com/spf13/cobra](https://github.com/spf13/cobra)`
 * **TUIフレームワーク**: `[github.com/charmbracelet/bubbletea](https://github.com/charmbracelet/bubbletea)`
 * **スタイリング / 描画**: `[github.com/charmbracelet/lipgloss](https://github.com/charmbracelet/lipgloss)`
-* **ストレージ形式**: JSON (ローカルファイル `~/.tque/tasks.json`)
+* **ストレージ形式**: JSON（第1階層は `tasks.json`、第2階層と全子孫は `tasks/<内部ID>.json`）
 
 ---
 
@@ -94,13 +96,13 @@ type Task struct {
 
 ### 3.2 ストレージ保存先と整合性保持
 
-* **保存パス**: `~/.tque/tasks.json`
-* **採番仕様**: 現在のデータ内の `max(ID) + 1` を自動採番（欠番再利用はしない）。
-* **保存処理**:
-1. `~/.tque/tasks.json.tmp` に書き込み。
-2. `os.Rename` を用いてアトミックに上書き置換。
-3. `~/.tque/lock` ファイルによるロック機構で多重書き込み競合を防止。
-
+- 第1階層は共通の `tasks.json`、第2階層以下は枝単位で `tasks/<内部ID>.json` に保存する。第0階層は保存しない。
+- 表示番号は全体で通し番号。依存は同一ファイル内に限定し、階層・所属ファイルを変える移動を拒否する。
+- 変更されたファイルだけを保存し、直前の内容を `.backup` に保持する。
+- 複数ファイルの途中停止は、共有先の外に置くローカルの復旧記録から再開する。
+- ファイル不足は警告して可能な範囲で続行し、破損はエラーで中止する。
+- 導入時は `tque migrate-split` で移行し、原本を `tasks.before-split.backup` に残す。
+- PC間の同期・ファイル競合判定はDropboxが担当し、アプリでは行わない。
 
 
 ---
@@ -148,33 +150,18 @@ TUI起動と`ls`の`--root`には短縮形`-r`を使用できる。TUI起動専�
 
 ### 4.2 コマンド実行例
 
-```bash
-# 最上位のタスクを作成
-$ tque new "全体設計" -s today -d +7d
-[+] Created task #1: 全体設計
+空の保存先での例。実際には追加時のIDを使う。
 
-# 親子関係・依存関係を持つサブタスク追加
-$ tque add "DB設計" --parent 1 -d 2026-10-25
-[+] Created task #2: DB設計 (parent: #1)
-
-$ tque add "API実装" --parent 1 --dep 2
-[+] Created task #3: API実装 (parent: #1, depends_on: [#2])
-
-# 進捗更新
-$ tque edit 2 -p 80
-[*] Updated task #2 (progress: 80%)
-
-# ツリー一覧表示
-$ tque ls --tree
-1 [ ] 全体設計                     [■■■■░░░░░░ 40%] today -> +7d
-  ├── 2 [ ] DB設計                 [■■■■■■■■░░ 80%] -> 10/25
-  └── 3 [ ] API実装 (blocked by #2) [░░░░░░░░░░  0%]
-
+```text
+tque new "全体設計"
+tque add "開発作業" --parent 1
+tque add "DB設計" --parent 2
+tque add "API実装" --parent 2 --dep 3
+tque ls --all --tree
 ```
 
----
+導入時の移行は `tque migrate-split` で行う。CLIの依存先は同じファイルに含まれるタスクに限る。
 
-## 5. ターミナルUI仕様 (TUI)
 
 ### 5.1 画面レイアウト
 

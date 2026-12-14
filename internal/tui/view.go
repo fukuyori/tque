@@ -390,6 +390,9 @@ func (m *Model) relationship(v engine.View) string {
 	return s
 }
 func (m *Model) footer() string {
+	if m.doc.Incomplete {
+		return "警告: データファイル不足（部分表示） ?:詳細 r:再読込 q:終了"
+	}
 	if m.busy {
 		return "保存中: 更新キーは無効  Ctrl+C:成功後に終了"
 	}
@@ -439,6 +442,9 @@ func (m *Model) pageLines() []string {
 			s += noteText(v.Note) + "\n"
 		}
 		s += "\n最新の通知\n" + safe(m.notice) + "\n\n保存先\n" + safe(m.dir)
+	}
+	if len(m.doc.Warnings) != 0 {
+		s += "\n\nデータファイルの警告\n" + strings.Join(m.doc.Warnings, "\n")
 	}
 	return strings.Split(ansi.Hardwrap(s, max(1, m.width), true), "\n")
 }

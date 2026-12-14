@@ -17,7 +17,8 @@ func TestCreateCommands(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	for _, op := range []string{"new", "add"} {
-		args := []string{op, op, "-s", "today", "-d", "+3d", "-p", "20", "--dep", "1", "-n", "memo"}
+		args := []string{op, op, "-s", "today", "-d", "+3d", "-p", "20", "-n", "memo"}
+		if op == "new" { args = append(args,"--dep","1") }
 		if op == "add" {
 			args = append(args, "--parent", "1")
 		}
@@ -54,7 +55,7 @@ func TestCreateCommands(t *testing.T) {
 			t.Fatal(v)
 		}
 		if tc.id == "2" || tc.id == "3" {
-			if v.StartDate != "2026-10-21" || v.DueDate != "2026-10-24" || v.Progress != 20 || len(v.DependsOn) != 1 || v.DependsOn[0] != 1 {
+			if v.StartDate != "2026-10-21" || v.DueDate != "2026-10-24" || v.Progress != 20 || (tc.id=="2" && (len(v.DependsOn)!=1 || v.DependsOn[0]!=1)) || (tc.id=="3" && len(v.DependsOn)!=0) {
 				t.Fatal(v)
 			}
 		}

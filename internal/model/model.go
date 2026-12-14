@@ -29,11 +29,17 @@ type Document struct {
 	SchemaVersion int    `json:"schema_version"`
 	Revision      int64  `json:"revision"`
 	Tasks         []Task `json:"tasks"`
+	// Split-storage metadata is local to the persistence boundary, not CLI JSON.
+	Split          bool              `json:"-"`
+	Incomplete     bool              `json:"-"`
+	IDFloor        int64             `json:"-"`
+	Warnings       []string          `json:"-"`
+	FileKeys       map[string]string `json:"-"`
+	MissingParents map[string]string `json:"-"`
 }
 
-// SchemaVersion 6 adds automatic task update timestamps to version 5. Storage also reads
-// older versions and
-// migrates them on the next successful write.
+// SchemaVersion 6 adds automatic task update timestamps to version 5. Older
+// single-file data can be read; production updates require explicit split migration.
 const SchemaVersion = 6
 
 func Empty() Document { return Document{SchemaVersion: SchemaVersion, Tasks: []Task{}} }

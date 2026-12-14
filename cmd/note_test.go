@@ -42,7 +42,7 @@ func TestNoteCommands(t *testing.T) {
 		return v.Note
 	}
 	exec("new", "親", "--note", "一行の備考")
-	exec("add", "子", "--parent", "1", "--dep", "1", "--due", "today")
+	exec("add", "子", "--parent", "1", "--due", "today")
 	if note("1") != "一行の備考" || note("2") != "" {
 		t.Fatal(note("1"), note("2"))
 	}
@@ -58,7 +58,7 @@ func TestNoteCommands(t *testing.T) {
 	if note("2") != "一行目\n\t二行目" {
 		t.Fatalf("%q", note("2"))
 	}
-	want := "2 [ ] 子 [note] [.......... 0%]  -> 2026-10-21 (blocked by #1)\n開始: \n開始日時: \n期日: 2026-10-21\n登録者: \n担当者: \n親: #1\n依存: #1\n作成: 2026-10-21T00:00:00Z\n更新: 2026-10-21T00:00:00Z\n完了: \n\n備考:\n一行目\n\t二行目\n"
+	want := "2 [ ] 子 [note] [.......... 0%]  -> 2026-10-21\n開始: \n開始日時: \n期日: 2026-10-21\n登録者: \n担当者: \n親: #1\n依存: なし\n作成: 2026-10-21T00:00:00Z\n更新: 2026-10-21T00:00:00Z\n完了: \n\n備考:\n一行目\n\t二行目\n"
 	if out := exec("show", "2"); out != want {
 		t.Fatalf("%q", out)
 	}

@@ -26,6 +26,12 @@ type Options struct {
 }
 type usageError struct{ error }
 
+func printStorageWarnings(c *cobra.Command, d model.Document) {
+	for _, warning := range d.Warnings {
+		fmt.Fprintln(c.ErrOrStderr(), "Warning:", warning)
+	}
+}
+
 func usage(format string, args ...any) error { return usageError{fmt.Errorf(format, args...)} }
 func ExitCode(err error) int {
 	if err == nil {
@@ -83,7 +89,7 @@ func New(o Options) *cobra.Command {
 		if e != nil {
 			return engine.Service{}, "", e
 		}
-		return engine.Service{Repo: &storage.Store{Dir: c.DataDir}, Now: o.Now}, c.DataDir, nil
+		return engine.Service{Repo: &storage.Store{Dir: c.DataDir, Split: true}, Now: o.Now}, c.DataDir, nil
 	}
 	root.RunE = func(c *cobra.Command, args []string) error {
 		if len(args) > 0 {
@@ -112,6 +118,25 @@ func New(o Options) *cobra.Command {
 		}
 		return nil
 	}
+	migrate := &cobra.Command{Use: "migrate-split", Short: "導入時に保存データを第2階層ごとのファイルへ移行", Args: func(_ *cobra.Command, a []string) error {
+		if len(a) != 0 {
+			return usage("migrate-split takes no arguments")
+		}
+		return nil
+	}}
+	migrate.Long = "旧形式の原本をtasks.before-split.backupに保存し、第1階層をtasks.json、第2階層以下をtasks/<内部ID>.jsonへ移行します。\n全PCのtqueを終了し、Dropboxの同期を済ませてから1台で実行してください。ファイルをまたぐ依存関係がある場合は移行せずエラーにします。"
+	migrate.RunE = func(c *cobra.Command, _ []string) error {
+		s, _, err := service()
+		if err != nil {
+			return err
+		}
+		if err := s.Repo.(*storage.Store).MigrateSplit(c.Context()); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(c.OutOrStdout(), "分割形式の準備が完了しました")
+		return err
+	}
+	root.AddCommand(migrate)
 	for _, op := range []string{"new", "add", "edit", "done", "undone", "rm"} {
 		creating := op == "new" || op == "add"
 		c := &cobra.Command{Use: op + " <id>", Short: map[string]string{"new": "最上位のタスクを作成", "add": "子タスクを追加（--parent必須）", "edit": "属性を編集", "done": "完了にする", "undone": "未完了に戻す", "rm": "タスクを削除"}[op]}
@@ -120,7 +145,7 @@ func New(o Options) *cobra.Command {
 			if op == "add" {
 				c.Use += " --parent ID"
 				c.Long = "指定した親の下に子タスクを作成します。--parent IDは必須です。\n最上位（第一階層）のタスクを作成するにはnewを使用してください。"
-				c.Example = "  tque add \"保存処理を実装\" --parent 1 -p 50\n  tque add \"結合テスト\" --parent 1 --dep 2"
+				c.Example = "  tque add \"保存処理\" --parent 1\n  tque add \"実装\" --parent 2 -p 50\n  tque add \"結合テスト\" --parent 2 --dep 3"
 			} else {
 				c.Long = "最上位（第一階層）の親を持たないタスクを作成します。\n--parentは指定できません。開始日・期日・進捗・依存先・備考はaddと同じように指定できます。\n子タスクを作成するにはadd --parent IDを使用してください。"
 				c.Example = "  tque new \"リリース準備\" --due +7d\n  tque new \"調査\" --note-file memo.txt"
@@ -134,7 +159,7 @@ func New(o Options) *cobra.Command {
 		}
 		if creating || op == "edit" {
 			if op != "new" {
-				parentHelp := "親タスクのID（noneで親子関係を解除）"
+				parentHelp := "親タスクのID（変更は同じ深さ・同じファイル内）"
 				if op == "add" {
 					parentHelp = "親タスクのID（必須。最上位の作成にはnewを使用）"
 				}
@@ -178,6 +203,7 @@ func New(o Options) *cobra.Command {
 				return e
 			}
 			res, e := s.Execute(c.Context(), nil, r)
+			printStorageWarnings(c, res.Document)
 			return reportResult(c.OutOrStdout(), r, res, e)
 		}
 		root.AddCommand(c)
@@ -202,6 +228,7 @@ func New(o Options) *cobra.Command {
 		}
 		r := engine.Request{Op: "renumber", ID: from, NewID: to}
 		res, err := s.Execute(c.Context(), nil, r)
+		printStorageWarnings(c, res.Document)
 		return reportResult(c.OutOrStdout(), r, res, err)
 	}}
 	root.AddCommand(renumber)
@@ -254,6 +281,7 @@ func New(o Options) *cobra.Command {
 			return e
 		}
 		d, e := s.Repo.Read(c.Context())
+		printStorageWarnings(c, d)
 		if e != nil {
 			return e
 		}
@@ -313,6 +341,7 @@ func New(o Options) *cobra.Command {
 			return e
 		}
 		d, e := s.Repo.Read(c.Context())
+		printStorageWarnings(c, d)
 		if e != nil {
 			return e
 		}
@@ -366,12 +395,12 @@ func attributeFlags(c *cobra.Command, edit bool) {
 	c.Flags().String("assignee", "", "担当者")
 	c.Flags().StringP("due", "d", "", "期日")
 	c.Flags().StringP("progress", "p", "", "0..100 または auto")
-	c.Flags().StringArray("dep", nil, "依存ID（カンマ区切り・繰返し可）")
+	c.Flags().StringArray("dep", nil, "同じファイル内の依存ID（カンマ区切り・繰返し可）")
 	c.Flags().StringP("note", "n", "", "備考")
 	c.Flags().String("note-file", "", "備考を読み込むUTF-8ファイル（- は標準入力）")
 	_ = c.RegisterFlagCompletionFunc("progress", fixed("auto"))
 	if edit {
-		for _, f := range []string{"parent", "dep", "start", "due", "note"} {
+		for _, f := range []string{"dep", "start", "due", "note"} {
 			_ = c.RegisterFlagCompletionFunc(f, fixed("none"))
 		}
 	}

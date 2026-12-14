@@ -46,14 +46,15 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 
 実行ファイルをPATHの通った場所へ配置した場合の例です。例のIDは、追加時に表示された実際のIDに読み替えてください。
 
-表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。変更先にタスクがあれば間の番号を1つずらし、親子・依存関係は固定の内部IDで維持します。保存形式はschema 4です。schema 2・3のデータは読み込みだけでは書き換えず、初回の内容変更時に原本を `tasks.schema2.backup` または `tasks.schema3.backup` に残してschema 4へ移行します。0.5.2以前はschema 4を読み込めません。
+表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。番号は全ファイルを通した番号です。第1階層を `tasks.json`、第2階層ごとのタスクと全子孫を `tasks/<内部ID>.json` に保存します。旧データは導入時に `tque migrate-split` で移行し、原本を `tasks.before-split.backup` に残します。ファイルをまたぐ依存関係と階層・所属ファイルを変える移動は登録できません。
 
 最上位（第一階層）のタスクは `new` で作成します。`add` は子タスク用で、`--parent ID` が必須です。`new` でも、親指定以外の作成用属性フラグを使用できます。 従来の親指定なしの `tque add "タイトル"` は、`tque new "タイトル"` に置き換えてください。`add` で `--parent ID` を省略すると、引数エラー（終了コード2）になります。
 
 ```text
 tque new "リリース準備" --due +7d
-tque add "保存処理を実装" --parent 1 -p 50
-tque add "結合テスト" --parent 1 --dep 2
+tque add "保存処理" --parent 1
+tque add "保存処理を実装" --parent 2 -p 50
+tque add "結合テスト" --parent 2 --dep 3
 tque ls --all --tree
 tque ls --search 保存 --sort due
 tque ls --due-today
@@ -63,15 +64,15 @@ tque edit 2 --due none
 tque edit 2 --note "一行の備考"
 tque edit 2 --note-file memo.txt
 tque show 2
-tque done 2
-tque undone 2
+tque done 3
+tque undone 3
 # 注意: 確認なしでタスク1とすべての子孫を削除
 tque rm 1 --cascade
 ```
 
 - `ls`は未完了のみ、`--all`で全件。`--due-today`は今日までの期日（期限超過を含む）です。
 - `--dep 2,3 --dep 4`のように指定できます。編集時は依存先全体を置き換えます。
-- `edit --parent/--dep/--start/--due/--note none`で解除します。
+- `edit --dep/--start/--due/--note none`で解除します。親の変更は同じファイル・同じ深さの範囲に限定します。
 - 備考は複数行の文章で、最大10,000コードポイントです。`--note-file`はUTF-8のファイルを読み込み、`-`で標準入力を読み込みます。備考のあるタスクは`[note]`を表示し、`show ID`で全文を確認できます。
 - `--tree --json`、`--ready --blocked`の併用は引数エラーです。
 - 進捗100%だけでは完了になりません。親の完了は子へ伝播せず、親を完了にできるのは子孫がすべて完了している場合だけです。
@@ -132,21 +133,21 @@ TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最�
 
 Windowsの絶対パス例は`"D:/tque-data"`です。相対パスはconfig.jsonのあるディレクトリが基準です。環境変数は展開しません。不正な設定を既定値で代替せず、エラーで停止します。設定変更後は再起動してください。
 
-保存ディレクトリには`tasks.json`、OSロック用の`lock`、更新前の1世代を保持する`tasks.json.backup`を置きます。読取だけではtasks.jsonを作りませんが、lockは読み書き用に開くか作成するため、その権限が必要です。ロックファイルは削除する必要がありません。ネットワーク共有・同期ソフトによる同時変更は保証対象外です。
+保存ディレクトリには共通の `tasks.json`、分割ファイルを置く `tasks/`、OSロック用の `lock` を置きます。変更前の各ファイルを `<ファイル名>.backup` に保持します。ファイル不足時は可能な範囲で続行し、破損時はエラーで停止します。PC間の同期・競合判定はDropboxが担当し、アプリでは行いません。
 
-保存先の変更でデータを自動移動しません。移行・バックアップ復旧時はすべてのtqueを終了し、revisionを含むドキュメント全体を保全してください。詳しい手順は [利用マニュアルの保存先・復旧手順](docs/user-manual.ja.md#保存先を設定する) を参照してください。
+保存先の変更でデータを自動移動しません。移行・バックアップ復旧時はすべてのtqueを終了し、共通ファイルと `tasks/` 以下をまとめて保全してください。詳しい手順は [利用マニュアルの保存先・復旧手順](docs/user-manual.ja.md#保存先を設定する) を参照してください。
 
 ## GitHub ActionsでのZIP作成
 
 `test-and-package`はブランチpush、`v*`タグのpush、pull request、手動実行で起動します。`VERSION`を検査し、Windows・macOS・Linuxでのテスト成功後、Ubuntu上で各OSのamd64／arm64向けに6種類のZIPを作成します。バージョンは`VERSION`から取得します。
 
 ```text
-tque-0.8.0-windows-amd64.zip
-tque-0.8.0-windows-arm64.zip
-tque-0.8.0-darwin-amd64.zip
-tque-0.8.0-darwin-arm64.zip
-tque-0.8.0-linux-amd64.zip
-tque-0.8.0-linux-arm64.zip
+tque-0.9.0-windows-amd64.zip
+tque-0.9.0-windows-arm64.zip
+tque-0.9.0-darwin-amd64.zip
+tque-0.9.0-darwin-arm64.zip
+tque-0.9.0-linux-amd64.zip
+tque-0.9.0-linux-arm64.zip
 ```
 
 `darwin`はmacOSです。ZIP内の同名ディレクトリに、アプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`）、英語・日本語のREADME、CHANGELOG、docs全体（両言語の操作マニュアル・設計／レビュー記録・検証記録・チェックリスト・設定例）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
@@ -155,9 +156,9 @@ GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** 
 
 ### バージョンタグによるRelease公開
 
-`VERSION`の値と同じ名前のタグをpushします。例えば`0.8.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
+`VERSION`の値と同じ名前のタグをpushします。例えば`0.9.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
 
-3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 0.8.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
+3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 0.9.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
 
 公開するのは**タグのpush時だけ**です。ブランチpush・pull request・手動実行ではArtifactsの作成までに留めます。公開ジョブだけに組込み`GITHUB_TOKEN`の`contents: write`を付与し、個人アクセストークンは不要です。再実行しても既存Releaseを上書きしません。アップロードが失敗した場合は、残ったRelease／下書きと添付内容を確認してから再試行してください。タグの作成・pushは利用者が明示的に行います。[GitHub CLIのRelease作成仕様](https://cli.github.com/manual/gh_release_create)を参照しています。
 

@@ -2,7 +2,7 @@
 
 [English](user-manual.md) | [日本語](user-manual.ja.md)
 
-Applies to tque 0.8.0.
+Applies to tque 0.9.0.
 
 tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both interfaces use the same saved data. This manual is in English; it does not change the language of messages displayed by the application.
 
@@ -65,91 +65,35 @@ Each confirmed change is saved immediately. There is no separate save-on-exit ac
 
 ### In the CLI
 
-Create a top-level task with `tque new "Title"` and a child with `tque add "Title" --parent ID`. `add` requires `--parent ID`.
-
-IDs 1, 2, and 3 below assume an empty data store and commands executed in order. If you already have tasks, use the actual IDs reported by `new` or `add`.
+This example starts with an empty store. With existing data, use the actual IDs returned by creation.
 
 ```text
 tque new "Prepare a document" --due +7d
-tque add "Plan the outline" --parent 1
-tque add "Write the text" --parent 1 --dep 2
+tque add "Writing work" --parent 1
+tque add "Plan the outline" --parent 2
+tque add "Write the text" --parent 2 --dep 3
 tque ls --all --tree
-tque done 2
-tque ls --ready
 ```
 
-“Write the text” is blocked while “Plan the outline” is incomplete. Completing task 2 clears that dependency warning. The parent may also appear in `--ready` when it meets the ready conditions.
+Task 1 is in the common file. Tasks 2, 3, and 4 share the branch file rooted at task 2. Dependencies must stay within a file.
 
 ## Worked example: preparing a document
 
-This example starts with an empty store and follows three tasks through to completion. `>` marks a command to type; omit that marker when running it. Lines below each command are actual output. With existing data, replace IDs `1`, `2`, and `3` with the IDs reported by `new` or `add`. Running this after the previous example adds another set of tasks; you do not need to erase existing data.
-
-### 1. Create a parent, children, and a dependency
+Continue with the four tasks above. Task 4 is blocked while task 3 is incomplete.
 
 ```text
-> tque new "Prepare a document"
-[+] Created task #1: Prepare a document
-> tque add "Plan the outline" --parent 1
-[+] Created task #2: Plan the outline
-> tque add "Write the text" --parent 1 --dep 2
-[+] Created task #3: Write the text
-> tque ls --all --tree
-1 [ ] Prepare a document [.......... 0%]
-├─ 2 [ ] Plan the outline [.......... 0%]
-└─ 3 [ ] Write the text [.......... 0%] (blocked by #2)
+tque edit 3 --progress 50
+tque done 3
+tque ls --ready
+tque done 4
+tque done 2
+tque done 1
+tque ls --all --tree
 ```
 
-`blocked by #2` means writing the text is waiting for task 2 to finish.
+With child progress at 50% and 0%, task 2 has automatic progress of 25%. Complete children before parents. Completing all children does not automatically complete a parent.
 
-### 2. Update progress
-
-```text
-> tque edit 2 --progress 50
-[*] Updated task #2
-> tque ls --all --tree
-1 [ ] Prepare a document [##........ 25%]
-├─ 2 [ ] Plan the outline [manual] [#####..... 50%]
-└─ 3 [ ] Write the text [.......... 0%] (blocked by #2)
-```
-
-The children are at 50% and 0%, so the parent automatically shows 25%. `[manual]` identifies explicitly set progress.
-
-### 3. Clear the dependency
-
-```text
-> tque done 2
-[x] Completed task #2
-> tque ls --ready
-1 [ ] Prepare a document [#####..... 50%]
-3 [ ] Write the text [.......... 0%]
-```
-
-Task 3 is now ready and no longer carries a dependency warning. Parent task 1 also meets the ready conditions and appears in this list.
-
-### 4. Complete the children and the parent
-
-```text
-> tque done 3
-[x] Completed task #3
-> tque ls --all --tree
-1 [ ] Prepare a document [########## 100%]
-├─ 2 [x] Plan the outline [manual] [########## 100%]
-└─ 3 [x] Write the text [########## 100%]
-> tque done 1
-[x] Completed task #1
-> tque ls --all --tree
-1 [x] Prepare a document [########## 100%]
-├─ 2 [x] Plan the outline [manual] [########## 100%]
-└─ 3 [x] Write the text [########## 100%]
-```
-
-Completing all children brings the parent to 100%, but does not automatically mark it completed. `done 1` completes the parent. Use `--all` to include completed tasks.
-
-### 5. Inspect the result in the TUI
-
-Start `tque` to see the same tasks in the tree. The TUI starts with every parent collapsed, so only the parent is shown at first. If it is already open, press `r` to reload and use `f` to select all tasks. Select the parent and press Right to expand it or Left to collapse it. Enter opens details; Esc returns to the list.
-
-To remove these three practice tasks afterward, first check the parent ID and its children with `tque ls --all --tree`, then run `tque rm 1 --cascade`, replacing `1` with the actual parent ID. This command deletes the parent and its children without a confirmation prompt.
+In the TUI, expand parents with the right arrow and open details with Enter. To remove the example, inspect the IDs and use `tque rm 1 --cascade`; it deletes the task and all descendants without confirmation.
 
 ## Using the TUI
 
@@ -206,7 +150,7 @@ The layout is designed around 80 columns by 24 rows. Narrower or shorter termina
 | ? | Open help |
 | q / Ctrl+C | Quit |
 
-To change or remove a parent, use CLI `edit --parent`. On a completed task, `+` and `-` do not change progress; reopen it with Space first.
+Use CLI `edit --parent` to change a parent within the same file and at the same depth. Moves across files or levels are rejected. On a completed task, `+` and `-` do not change progress; reopen it with Space first.
 
 ### Editing, details, and deletion
 
@@ -277,6 +221,7 @@ If another process changed the data, the TUI reloads current data and preserves 
 | tque rm ID --cascade | Delete the task and all descendants |
 | tque ls | List incomplete tasks |
 | tque show ID | Show one task's attributes and note |
+| tque migrate-split | Migrate single-file storage during installation |
 
 CLI deletion has no interactive confirmation. Check `ls --all --tree` before deleting. A task with children requires `--cascade`. Dependencies from outside the deletion set prevent deletion even with `--cascade`.
 
@@ -296,7 +241,7 @@ In the TUI, select a task and press `i`, enter the new number, then press `Enter
 
 Renumbering includes completed, filtered-out, and collapsed tasks. Moving a parent's number does not move its descendants as a block. Parent and dependency relationships continue to refer to the same tasks. If another operation changes numbers while you are editing, the TUI reports a conflict and cancels the edit. Check the current numbers before retrying. Subsequent CLI commands also interpret numbers as current display IDs.
 
-Storage uses schema 4, which adds the note to schema 3. Schema 2 and 3 data is migrated in memory on read and written as schema 4 on the first successful content change. Reads and no-op commands do not rewrite it. The original is retained as `tasks.schema2.backup` or `tasks.schema3.backup`, separately from the rolling `tasks.json.backup`. An existing migration backup with different contents is not overwritten; saving stops instead. Versions up to 0.5.2 cannot read schema 4 (`UnsupportedSchema`); use the migration backup to return to an older version. Schema 1 remains unsupported. `ls --json` is a display-ID listing, not a replacement for the storage file.
+Storage uses `storage_format: 1` with task schema 6. Single-file schemas 2 through 6 remain readable, but updates require `tque migrate-split` during installation. The original is retained in `tasks.before-split.backup`. Older application versions cannot read split files. `ls --json` is a display-ID listing, not a complete storage backup.
 
 
 ### Add and edit options
@@ -318,13 +263,12 @@ Use `new` to create a top-level task. Use `add --parent ID` to create a child; t
 tque new "Check behavior" --start today --due +3d -p 20
 tque edit 3 --title "Write the first draft" --start today --due +5d
 tque edit 3 --dep 2,4 --dep 5
-tque edit 3 --parent 1
-tque edit 3 --parent none --dep none --start none --due none
+tque edit 3 --dep none --start none --due none
 ```
 
 Omitted attributes remain unchanged during `edit`. Editing dependencies replaces the entire list rather than appending to it. The dependency example sets IDs 2, 4, and 5; they must exist.
 
-Use `none` to clear parent, dependencies, start date, due date, or note with `edit` only. When creating a task with `new` or `add`, omit unwanted optional attributes; `add` always requires `--parent`. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
+Use `none` to clear dependencies, start date, due date, or note with `edit` only. Parent changes must retain depth and file membership. When creating a task with `new` or `add`, omit unwanted optional attributes; `add` always requires `--parent`. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
 
 Titles must contain 1–200 Unicode code points after trimming surrounding whitespace. Control characters, including tabs and newlines, are rejected. Quote titles that contain spaces.
 
@@ -414,6 +358,8 @@ If saving succeeds but lock cleanup fails, the CLI prints the saved result (incl
 
 ## Hierarchy, dependencies, and progress
 
+Level-1 tasks share the common file. Each level-2 task and its descendants have a separate file. Dependencies must stay within a file; moves across depths or files are rejected.
+
 A parent/child relationship describes the breakdown of work. A dependency identifies another task to finish first. Making a task a child does not automatically make it depend on the parent.
 
 `--dep 2` means “this task depends on task 2.” An incomplete dependency makes the task blocked. This is a warning; editing and completion are still allowed. Even a completed task may display a dependency warning. Self-references and cycles within either relationship graph are rejected.
@@ -468,41 +414,35 @@ Nonempty paths are used without trimming whitespace. For example, on Unix, `" /d
 
 Restart tque after editing configuration. TUI `r` does not reload it. There is no command-line option to relocate the configuration file.
 
+### Installing the split format
+
+Stop tque on every PC, finish Dropbox synchronization, and preserve the original data. Run `tque migrate-split` on one PC before normal use. The Windows installer also runs this command during installation. Old data remains readable, but updates require migration.
+
+The original `tasks.json` is retained in `tasks.before-split.backup`. Cross-file dependencies stop migration without removing them; resolve these using the previous application first. Do not mix old and new application versions after migration.
+
 ### Moving existing data
 
-Changing the configured directory does not move existing data.
-
-1. Stop all tque instances.
-2. Copy the current `tasks.json` and, if present, `tasks.json.backup` to a separate safe location. Record the current configuration too.
-3. Prepare a new directory that does not contain other task data.
-4. Copy the complete `tasks.json` into it, without extracting only part of the document. Skip this step if no task data has been created.
-5. Update `data_dir` in `config.json`.
-6. Check the contents with `tque ls --all --tree`, and confirm the data path in TUI help.
-
-Keep the original data until verification is complete. Do not copy the lock or temporary files to the new location.
+Stop all instances and resolve interrupted saves by reloading first. Back up and copy `tasks.json` and the complete `tasks/` directory together, including backups. Also preserve `tasks.before-split.backup` when present. Changing the configured path does not move files. Do not copy lock or temporary files. Verify the destination using `tque ls --all --tree`.
 
 ## Backup and recovery
 
 | File | Purpose |
 | --- | --- |
-| tasks.json | Tasks and revision information |
-| tasks.json.backup | One generation of the document before a real update |
-| lock | OS lock coordination between processes |
-| tasks.json.tmp, tasks.json.backup.tmp | Temporary save files |
+| `tasks.json` | Level-1 tasks, branch inventory, and highest display number |
+| `tasks/<internal-ID>.json` | A level-2 task and all descendants |
+| `<filename>.backup` | One previous generation of each changed file |
+| `tasks.before-split.backup` | Original single-file data retained during installation |
+| `lock` | OS lock for local processes |
 
-The first save, an unchanged operation, and an input error do not create a new backup. Subsequent changes replace the backup, so it is not an edit/deletion history. For periodic backups, stop all instances and copy complete storage files elsewhere. A backup on the same storage device does not protect against failure of that device.
+Unchanged files are not rewritten. Backups are not an edit history; periodically preserve the complete dataset separately. A remaining lock file is normal; reads also use this lock.
 
-A remaining `lock` file is normal. Do not delete it to release a lock. Concurrent changes via network shares or synchronization tools are outside the supported guarantees.
-
-Reading an existing data directory also opens or creates `lock` for read/write access. `ls` therefore needs permission to use that lock and, if it is absent, to create it. A directory or backup mounted read-only may not be readable through tque even when `tasks.json` itself is readable. Do not bypass the lock; copy a backup into a writable test directory to inspect it.
+Missing files produce warnings and allow partial operation. Progress then reflects only loaded children. Renumbering, deleting a level-1 task, and newly completing a level-1 task are refused while data is incomplete. Adding tasks also requires the common file. Reload when files return.
 
 ### Corrupt data
 
-There is no automatic recovery or dedicated restore command. First stop every tque instance and preserve the current document, backup, and remaining temporary files elsewhere. Do not delete a corrupt document and continue with an empty store, or blindly replace it with a temporary file.
+Corrupt files stop processing and are not automatically repaired. Stop all instances and preserve files and backups. Restoring one file alone can invalidate relationships or display numbers; verify the matching dataset when restoring.
 
-Simply overwriting the document with an older backup rolls `revision` backward. When both values are known, set the recovered `revision` to the larger value plus one. This is not possible if the integer limit would be exceeded.
-
-Consult the [storage and recovery design (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/detailed-design.md) before manual restoration. Verify that the recovered document loads and contains the expected tasks before resuming normal updates.
+Interrupted saves resume on the next read from a local recovery record in the OS user cache. Do not move the dataset or delete the cache while a save is unresolved. Reload and inspect its result. Recovery records are not shared through Dropbox, and the application does not merge changes across PCs.
 
 ## Troubleshooting
 
@@ -517,6 +457,10 @@ Consult the [storage and recovery design (Japanese)](https://github.com/fukuyori
 | NotFound | Check IDs with ls --all |
 | CycleDetected | Check hierarchy or dependencies for cycles |
 | ReferencedTask | Inspect dependencies outside the deletion set; edit them appropriately before retrying |
+| MigrationRequired | Run `tque migrate-split` during installation |
+| CrossFileDependency | Keep dependencies within the same file |
+| HierarchyMove | Moving across levels or files is not supported |
+| IncompleteData | Wait for missing files and reload |
 | RevisionConflict | Review current data and explicitly reconfirm the retained draft |
 | LockTimeout | Retry after another instance finishes saving. Lock wait is approximately five seconds maximum |
 | CorruptData | Preserve the document and follow the recovery guidance |

@@ -49,7 +49,7 @@ func TestListHideDone(t *testing.T) {
 
 func TestCommands(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "親", "--due", "today"}, {"add", "子", "--parent", "1", "-p", "60"}, {"edit", "1", "--dep", "2"}, {"done", "2"}, {"done", "1"}, {"undone", "1"}, {"undone", "2"}, {"edit", "2", "-p", "60"}} {
+	for _, args := range [][]string{{"new", "親", "--due", "today"}, {"add", "子", "--parent", "1", "-p", "60"}, {"done", "2"}, {"done", "1"}, {"undone", "1"}, {"undone", "2"}, {"edit", "2", "-p", "60"}} {
 		if out, e := run(h, args...); e != nil {
 			t.Fatal(args, out, e)
 		}
@@ -62,14 +62,13 @@ func TestCommands(t *testing.T) {
 	if e := json.Unmarshal([]byte(out), &rows); e != nil {
 		t.Fatal(out, e)
 	}
-	// 親 depends on 子, so the flat list shows 子 first.
-	if len(rows) != 2 || rows[0]["id"] != float64(2) || rows[1]["effective_progress"] != float64(60) || rows[1]["blocked"] != true {
+	if len(rows) != 2 || rows[0]["id"] != float64(1) || rows[0]["effective_progress"] != float64(60) || rows[0]["blocked"] != false {
 		t.Fatal(rows)
 	}
 	if strings.Contains(out, ": null") {
 		t.Fatal(out)
 	}
-	if _, e := run(h, "rm", "2"); ExitCode(e) != 1 {
+	if _, e := run(h, "rm", "1"); ExitCode(e) != 1 {
 		t.Fatal(e)
 	}
 	if out, e := run(h, "ls", "--tree", "--search", "子"); e != nil || !strings.Contains(out, "[context]") {
@@ -313,7 +312,7 @@ func TestNameSort(t *testing.T) {
 
 func TestRenumberCLI(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "first"}, {"new", "second"}, {"new", "third"}, {"add", "child", "--parent", "3", "--dep", "1,2"}, {"done", "2"}} {
+	for _, args := range [][]string{{"new", "first"}, {"new", "second"}, {"new", "third"}, {"add", "child", "--parent", "3"}, {"done", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -330,7 +329,7 @@ func TestRenumberCLI(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &rows); err != nil {
 		t.Fatal(err)
 	}
-	if rows[0].Title != "third" || rows[2].Status != "done" || *rows[3].ParentID != 1 || len(rows[3].DependsOn) != 2 || rows[3].DependsOn[0] != 2 || rows[3].DependsOn[1] != 3 {
+	if rows[0].Title != "third" || rows[2].Status != "done" || *rows[3].ParentID != 1 || len(rows[3].DependsOn) != 0 {
 		t.Fatal(out)
 	}
 	if out, err := run(h, "edit", "1", "--title", "changed", "--dep", "2"); err != nil {

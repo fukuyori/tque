@@ -17,7 +17,12 @@ import (
 )
 
 type Store struct {
-	Dir         string
+	Dir string
+	// Split selects split storage for new datasets and requires explicit migration
+	// before modifying an existing single-file dataset. Existing split datasets
+	// are always recognized, independently of this option.
+	Split       bool
+	journalRoot string // Test override; production journals live outside shared data.
 	fault       func(string) error
 	replaceFile func(string, string) error // Test seam for OS replacement failures.
 	retryDelays []time.Duration            // Test seam; nil uses defaultRetryDelays.
@@ -140,6 +145,9 @@ func Decode(data []byte) (model.Document, error) {
 }
 
 func (s *Store) read() (model.Document, []byte, error) {
+	if d, ok, err := s.readSplit(); ok || err != nil {
+		return d, nil, err
+	}
 	path := filepath.Join(s.Dir, "tasks.json")
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -207,6 +215,9 @@ func (s *Store) Read(ctx context.Context) (d model.Document, err error) {
 			err = errors.Join(err, model.Err("StorageFailure", "read completed; unlock %s: %v", s.Dir, e))
 		}
 	}()
+	if e := s.recoverSplit(ctx); e != nil {
+		return d, e
+	}
 	d, _, err = s.read()
 	return
 }
@@ -232,9 +243,20 @@ func (s *Store) Update(ctx context.Context, expected *int64, mutate func(*model.
 			err = errors.Join(err, model.Err("StorageFailure", "%s: %s: %v", s.Dir, label, e))
 		}
 	}()
+	if e := s.recoverSplit(ctx); e != nil {
+		return d, e
+	}
 	d, raw, e := s.read()
 	if e != nil {
 		return d, e
+	}
+	if d.Split || (s.Split && raw == nil) {
+		next, err := s.updateSplit(ctx, expected, d, mutate)
+		saved = err == nil && next.Revision != d.Revision
+		return next, err
+	}
+	if s.Split {
+		return d, model.Err("MigrationRequired", "run tque migrate-split during installation before updating this dataset")
 	}
 	if expected != nil && *expected != d.Revision {
 		return d, model.Err("RevisionConflict", "expected %d, found %d", *expected, d.Revision)
@@ -362,7 +384,7 @@ func (s *Store) atomic(ctx context.Context, name string, b []byte) (bool, error)
 		return true, e
 	}
 	if e = s.fail(name + ":durability"); e == nil {
-		e = syncDirectory(s.Dir)
+		e = syncDirectory(filepath.Dir(path))
 	}
 	if e != nil {
 		return true, e
