@@ -144,8 +144,33 @@ func Decode(data []byte) (model.Document, error) {
 	return d, nil
 }
 
-func (s *Store) read() (model.Document, []byte, error) {
+func (s *Store) read(ctx context.Context) (model.Document, []byte, error) {
 	if d, ok, err := s.readSplit(); ok || err != nil {
+		if err == nil && len(d.ReassignedIDs) != 0 {
+			groups, _, err := fileAssignments(d)
+			if err != nil {
+				return model.Document{}, nil, err
+			}
+			if err := s.saveSplit(ctx, d, groups, false); err != nil {
+				return model.Document{}, nil, err
+			}
+			latest, _, err := s.readSplit()
+			if err != nil {
+				return model.Document{}, nil, err
+			}
+			if len(latest.ReassignedIDs) != 0 {
+				return model.Document{}, nil, model.Err("RevisionConflict", "data changed during automatic display-ID repair; reload")
+			}
+			latest.ReassignedIDs = d.ReassignedIDs
+			titles := map[string]string{}
+			for _, task := range d.Tasks {
+				titles[task.InternalID] = task.Title
+			}
+			for _, change := range d.ReassignedIDs {
+				latest.Warnings = append(latest.Warnings, fmt.Sprintf("表示番号の重複を自動修正: #%d→#%d (%s)", change.From, change.To, titles[change.InternalID]))
+			}
+			return latest, nil, nil
+		}
 		return d, nil, err
 	}
 	path := filepath.Join(s.Dir, "tasks.json")
@@ -218,7 +243,7 @@ func (s *Store) Read(ctx context.Context) (d model.Document, err error) {
 	if e := s.recoverSplit(ctx); e != nil {
 		return d, e
 	}
-	d, _, err = s.read()
+	d, _, err = s.read(ctx)
 	return
 }
 
@@ -246,9 +271,12 @@ func (s *Store) Update(ctx context.Context, expected *int64, mutate func(*model.
 	if e := s.recoverSplit(ctx); e != nil {
 		return d, e
 	}
-	d, raw, e := s.read()
+	d, raw, e := s.read(ctx)
 	if e != nil {
 		return d, e
+	}
+	if len(d.ReassignedIDs) != 0 {
+		return d, model.Err("RevisionConflict", "duplicate display IDs were repaired; reload and verify task numbers before updating")
 	}
 	if d.Split || (s.Split && raw == nil) {
 		next, err := s.updateSplit(ctx, expected, d, mutate)

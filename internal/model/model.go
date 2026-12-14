@@ -36,6 +36,14 @@ type Document struct {
 	Warnings       []string          `json:"-"`
 	FileKeys       map[string]string `json:"-"`
 	MissingParents map[string]string `json:"-"`
+	ReassignedIDs  []IDReassignment  `json:"-"`
+}
+
+// IDReassignment describes an automatic display-ID repair. Internal identity
+// and all persisted relationship keys remain unchanged.
+type IDReassignment struct {
+	InternalID string
+	From, To   int64
 }
 
 // SchemaVersion 6 adds automatic task update timestamps to version 5. Older

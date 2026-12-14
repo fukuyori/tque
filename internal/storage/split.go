@@ -146,6 +146,36 @@ func revisionOf(inputs map[string][]byte) int64 {
 	return int64(binary.BigEndian.Uint64(h.Sum(nil)[:8]) & math.MaxInt64)
 }
 
+// Repair display numbers before resolving internal-ID references. Sorting by
+// internal identity makes the winner independent of file/task arrival order.
+func reassignDuplicateIDs(tasks []storedTask, highID int64) ([]model.IDReassignment, error) {
+	indices := make([]int, len(tasks))
+	for i, task := range tasks {
+		if task.ID <= 0 {
+			return nil, model.Err("CorruptData", "invalid task ID #%d", task.ID)
+		}
+		highID = max(highID, task.ID)
+		indices[i] = i
+	}
+	slices.SortFunc(indices, func(a, b int) int { return strings.Compare(tasks[a].Key, tasks[b].Key) })
+	seen := map[int64]bool{}
+	changes := []model.IDReassignment{}
+	for _, i := range indices {
+		old := tasks[i].ID
+		if !seen[old] {
+			seen[old] = true
+			continue
+		}
+		if highID == math.MaxInt64 {
+			return nil, model.Err("InvalidInput", "display ID limit reached during automatic renumbering")
+		}
+		highID++
+		tasks[i].ID = highID
+		changes = append(changes, model.IDReassignment{InternalID: tasks[i].Key, From: old, To: highID})
+	}
+	return changes, nil
+}
+
 func (s *Store) readSplit() (model.Document, bool, error) {
 	inputs, ok, err := s.splitInputs()
 	if err != nil {
@@ -248,6 +278,13 @@ func (s *Store) readSplit() (model.Document, bool, error) {
 		if _, missing := d.MissingParents[combined.Tasks[i].Key]; missing {
 			combined.Tasks[i].ParentKey = ""
 		}
+	}
+	d.ReassignedIDs, err = reassignDuplicateIDs(combined.Tasks, d.IDFloor)
+	if err != nil {
+		return d, true, err
+	}
+	for _, task := range combined.Tasks {
+		d.IDFloor = max(d.IDFloor, task.ID)
 	}
 	b, err := json.Marshal(combined)
 	if err != nil {
@@ -359,7 +396,7 @@ func (s *Store) updateSplit(ctx context.Context, expected *int64, before model.D
 	if err := s.saveSplit(ctx, next, groups, false); err != nil {
 		return before, err
 	}
-	d, _, err := s.readSplit()
+	d, _, err := s.read(ctx)
 	return d, err
 }
 
@@ -398,6 +435,9 @@ func (s *Store) saveSplit(ctx context.Context, d model.Document, groups map[stri
 	inputs, _, err := s.splitInputs()
 	if err != nil {
 		return err
+	}
+	if !migration && revisionOf(inputs) != d.Revision {
+		return model.Err("RevisionConflict", "data files changed before saving; reload")
 	}
 	if migration {
 		inputs = map[string][]byte{}
@@ -620,7 +660,7 @@ func (s *Store) MigrateSplit(ctx context.Context) (err error) {
 	if err := s.recoverSplit(ctx); err != nil {
 		return err
 	}
-	d, raw, err := s.read()
+	d, raw, err := s.read(ctx)
 	if err != nil {
 		return err
 	}

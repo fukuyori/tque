@@ -2,7 +2,7 @@
 
 [English](user-manual.md) | [日本語](user-manual.ja.md)
 
-Applies to tque 0.9.1.
+Applies to tque 0.9.2.
 
 tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both interfaces use the same saved data. This manual is in English; it does not change the language of messages displayed by the application.
 
@@ -226,6 +226,10 @@ If another process changed the data, the TUI reloads current data and preserves 
 CLI deletion has no interactive confirmation. Check `ls --all --tree` before deleting. A task with children requires `--cascade`. Dependencies from outside the deletion set prevent deletion even with `--cascade`.
 
 ### Task IDs
+
+Duplicate display IDs in split storage are automatically reassigned and saved when loading data, including list commands. The task with the lexicographically first internal ID keeps its number; others get numbers above the maximum loaded or reserved ID. Tasks, parent links, and dependency links are preserved. Changes are reported in TUI notices or CLI standard error, separately from JSON output.
+
+An update request that encounters this repair is refused to avoid applying it to the wrong task. Inspect the repaired numbers and repeat the intended operation.
 
 A new task gets the highest existing ID (including completed tasks) plus one, or 1 if there are no tasks.
 
