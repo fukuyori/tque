@@ -106,9 +106,14 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Value, Target: String;
-  First, Count: Integer;
+  First, Count, MigrationExitCode: Integer;
 begin
   if CurStep <> ssPostInstall then Exit;
+  if not Exec(ExpandConstant('{app}\tque.exe'), 'migrate-split', '', SW_HIDE,
+              ewWaitUntilTerminated, MigrationExitCode) then
+    RaiseException('Cannot start tque data migration.');
+  if MigrationExitCode <> 0 then
+    RaiseException('Data migration failed. Close tque on all PCs and run tque migrate-split to see the error. The original data backup is retained if migration started.');
   Target := ExpandConstant('{app}');
   Value := '';
   if RegValueExists(HKCU, 'Environment', 'Path') and

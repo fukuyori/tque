@@ -92,7 +92,7 @@ func (s Service) Execute(ctx context.Context, expected *int64, r Request) (Resul
 		return e
 	})
 	res.Document = d
-	res.Changed = started && d.Revision > before
+	res.Changed = started && d.Revision != before
 	return res, err
 }
 
@@ -122,6 +122,12 @@ func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) 
 		id, e := NewID(d.Tasks)
 		if e != nil {
 			return 0, nil, e
+		}
+		if d.Split && d.Incomplete && id <= d.IDFloor {
+			if d.IDFloor == math.MaxInt64 {
+				return 0, nil, model.Err("InvalidInput", "task ID limit reached")
+			}
+			id = d.IDFloor + 1
 		}
 		r.ID = id
 		var key [16]byte

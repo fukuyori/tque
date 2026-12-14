@@ -52,8 +52,8 @@ type Model struct {
 	pick         []int64
 	pickIndex    int
 	pickValue    string
-	// External changes are detected from tasks.json's size and modification
-	// time; pending holds a newer document until the list is shown again.
+	// External changes are detected from common/branch file timestamps and
+	// sizes; pending holds a changed document until the list is shown again.
 	stamp    fileStamp
 	watching bool
 	pending  *model.Document
@@ -63,20 +63,37 @@ type Model struct {
 	noteFile, noteBefore string
 }
 type fileStamp struct {
-	mod  time.Time
-	size int64
-	ok   bool
+	mod   time.Time
+	size  int64
+	ok    bool
+	files string
 }
 
 func (a fileStamp) same(b fileStamp) bool {
-	return a.ok == b.ok && a.size == b.size && a.mod.Equal(b.mod)
+	return a.ok == b.ok && a.size == b.size && a.mod.Equal(b.mod) && a.files == b.files
 }
 func statStamp(dir string) fileStamp {
+	var files strings.Builder
+	entries, err := os.ReadDir(filepath.Join(dir, "tasks"))
+	if err != nil && !os.IsNotExist(err) {
+		fmt.Fprintf(&files, "error:%v", err)
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		st, err := entry.Info()
+		if err != nil {
+			fmt.Fprintf(&files, "%s:error:%v;", entry.Name(), err)
+			continue
+		}
+		fmt.Fprintf(&files, "%s:%d:%d;", entry.Name(), st.ModTime().UnixNano(), st.Size())
+	}
 	st, e := os.Stat(filepath.Join(dir, "tasks.json"))
 	if e != nil {
-		return fileStamp{}
+		return fileStamp{files: files.String()}
 	}
-	return fileStamp{mod: st.ModTime(), size: st.Size(), ok: true}
+	return fileStamp{mod: st.ModTime(), size: st.Size(), ok: true, files: files.String()}
 }
 
 type watchMsg struct {
@@ -188,6 +205,9 @@ func New(s engine.Service, dir string, d model.Document) *Model {
 		}
 	}
 	m.refresh()
+	if len(d.Warnings) != 0 {
+		m.warn(strings.Join(d.Warnings, "; "))
+	}
 	return m
 }
 func (m *Model) now() time.Time {
@@ -392,7 +412,7 @@ func (m *Model) read() tea.Cmd {
 	return func() tea.Msg { d, e := m.service.Repo.Read(m.ctx); return readMsg{d, e} }
 }
 
-// watch checks tasks.json without the lock and reads it only after a change.
+// watch checks common/branch files without the lock and reads after a change.
 // Unlike r it does not block keys. Saving and uncertain states are left to
 // the save result and the explicit reload.
 func (m *Model) watch() tea.Cmd {
@@ -425,7 +445,7 @@ func (m *Model) watched(msg watchMsg) {
 		return // Check again later; the stamp is left unchanged.
 	}
 	m.stamp = msg.stamp
-	if msg.doc.Revision <= m.doc.Revision {
+	if msg.doc.Revision == m.doc.Revision || (!msg.doc.Split && msg.doc.Revision < m.doc.Revision) {
 		return // Our own save, or nothing new.
 	}
 	if m.mode == "list" {
@@ -442,12 +462,15 @@ func (m *Model) applyExternal(d model.Document) {
 	m.acceptDocument(d)
 	m.refresh()
 	m.notice = "外部の変更を反映しました"
+	if len(d.Warnings) != 0 {
+		m.warn(strings.Join(d.Warnings, "; "))
+	}
 }
 
 // afterUpdate applies a deferred external change once the list is shown.
 func (m *Model) afterUpdate() {
 	if p := m.pending; p != nil && m.mode == "list" && !m.busy && !m.uncertain {
-		if p.Revision > m.doc.Revision {
+		if p.Revision != m.doc.Revision && (p.Split || p.Revision > m.doc.Revision) {
 			m.applyExternal(*p)
 		} else {
 			m.pending = nil
@@ -971,6 +994,9 @@ func (m *Model) request() (engine.Request, error) {
 // acceptDocument preserves task identity across external or local renumbering.
 // A removed task must not silently select a different task reusing its number.
 func (m *Model) acceptDocument(next model.Document) bool {
+	// A fresh read or save supersedes any previously deferred snapshot. Split
+	// revisions are identities, so their numeric order cannot reject stale ones.
+	m.pending = nil
 	oldKeys := map[int64]string{}
 	newIDs := map[string]int64{}
 	changed := false

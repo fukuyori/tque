@@ -50,8 +50,9 @@ Use `new` to create a top-level task. Use `add --parent ID` to create a child; t
 
 ```text
 tque new "Prepare release" --due +7d
-tque add "Implement storage" --parent 1 -p 50
-tque add "Integration tests" --parent 1 --dep 2
+tque add "Storage work" --parent 1
+tque add "Implement storage" --parent 2 -p 50
+tque add "Integration tests" --parent 2 --dep 3
 tque ls --all --tree
 tque ls --search storage --sort due
 tque ls --due-today
@@ -61,19 +62,19 @@ tque edit 2 --due none
 tque edit 2 --note "A one-line note"
 tque edit 2 --note-file memo.txt
 tque show 2
-tque done 2
-tque undone 2
+tque done 3
+tque undone 3
 # Destructive: deletes task 1 and all descendants without a prompt
 tque rm 1 --cascade
 ```
 
 Replace example IDs with the IDs returned when you create tasks.
 
-Use `tque renumber 8 6` (or `i` in the TUI) to move display ID 8 to 6; occupied numbers in between shift by one. Parent and dependency references retain their fixed internal identities. Storage uses schema 4. Schema 2 and 3 data is read without rewriting and migrated to schema 4 on the first content change, with the original retained in `tasks.schema2.backup` or `tasks.schema3.backup`. Versions up to 0.5.2 cannot read schema 4.
+Use `tque renumber 8 6` (or `i` in the TUI) to change globally unique display numbers. Level-1 tasks are stored in `tasks.json`; each level-2 task and its descendants are stored in `tasks/<internal-ID>.json`. During installation, run `tque migrate-split` to migrate old data, retaining the original in `tasks.before-split.backup`. Dependencies across files and moves across levels or files are rejected.
 
 - `ls` shows incomplete tasks by default; `--all` includes completed tasks. `--due-today` includes overdue tasks.
 - `--dep 2,3 --dep 4` accepts multiple dependencies. Editing replaces the entire dependency list.
-- Use `none` with `edit --parent`, `--dep`, `--start`, `--due`, or `--note` to clear an attribute.
+- Use `none` with `edit --dep`, `--start`, `--due`, or `--note` to clear an attribute. Parent changes must retain the task's depth and file.
 - A note is multi-line text of up to 10,000 code points. `--note-file` reads a UTF-8 file, or standard input when given `-`. Tasks with a note are marked `[note]`; `show ID` prints the whole note.
 - `--tree --json` and `--ready --blocked` are invalid combinations.
 - Progress of 100% does not automatically complete a task. Completing a parent does not complete its children; a parent can be completed only when all of its descendants are completed.
@@ -135,9 +136,9 @@ On all three operating systems, configuration is read from `~/.tque/config.json`
 
 A Windows absolute path can be written as `"D:/tque-data"`. Relative paths are resolved against the configuration directory. Environment variables are not expanded. Invalid configuration stops the operation instead of silently selecting another location. Restart after changing configuration.
 
-The data directory contains `tasks.json`, an OS locking file named `lock`, and a one-generation backup named `tasks.json.backup`. Reads do not create `tasks.json`, but do open or create `lock` for read/write access; reading an existing store requires the corresponding permissions. Do not delete `lock` to release a lock. Concurrent changes through network shares or synchronization software are outside the supported guarantees.
+The data directory contains the common `tasks.json`, branch files in `tasks/`, and the OS locking file `lock`. Changed files retain one previous generation as `<filename>.backup`. Missing files allow partial operation; corrupt files stop processing. Dropbox handles PC-to-PC synchronization and file conflicts; the application does not merge them.
 
-Changing `data_dir` does not move data automatically. Stop all instances before migrating or restoring data. Preserve the complete document, including its revision. See the [manual](docs/user-manual.md#storage-configuration) for migration and recovery guidance.
+Changing `data_dir` does not move data automatically. Stop all instances before migrating or restoring data. Preserve the common file and the complete `tasks/` directory together. See the [manual](docs/user-manual.md#storage-configuration) for migration and recovery guidance.
 
 ## GitHub Actions ZIP builds
 
@@ -146,12 +147,12 @@ The `test-and-package` workflow runs on branch pushes, `v*` tag pushes, pull req
 ZIP names use the version in `VERSION`:
 
 ```text
-tque-0.8.0-windows-amd64.zip
-tque-0.8.0-windows-arm64.zip
-tque-0.8.0-darwin-amd64.zip
-tque-0.8.0-darwin-arm64.zip
-tque-0.8.0-linux-amd64.zip
-tque-0.8.0-linux-arm64.zip
+tque-0.9.0-windows-amd64.zip
+tque-0.9.0-windows-arm64.zip
+tque-0.9.0-darwin-amd64.zip
+tque-0.9.0-darwin-arm64.zip
+tque-0.9.0-linux-amd64.zip
+tque-0.9.0-linux-arm64.zip
 ```
 
 `darwin` means macOS. Each ZIP contains a directory with the same base name, containing `tque.exe` on Windows or `tque` on macOS/Linux, both README languages, CHANGELOG, the complete docs directory (both manuals, design/review records, verification notes, checklists, and configuration examples), the application license, and dependency licenses. Unix executables are archived with execute permissions.
@@ -160,9 +161,9 @@ In GitHub, open **Actions → test-and-package → a successful run → Artifact
 
 ### Publish a version-tag release
 
-Push a tag named exactly as the contents of `VERSION`, such as `0.8.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
+Push a tag named exactly as the contents of `VERSION`, such as `0.9.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
 
-After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 0.8.0` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
+After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 0.9.0` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
 
 Only a **tag push** publishes a release. Branch pushes, pull requests, and manual workflow dispatch only build artifacts. The release job alone receives `contents: write` through the built-in `GITHUB_TOKEN`; no personal access token is needed. An existing release is not overwritten on reruns. If uploading fails, inspect the existing release/draft and assets before retrying. Tag creation and pushing remain explicit maintainer actions. See [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
 
