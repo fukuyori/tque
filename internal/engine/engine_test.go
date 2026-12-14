@@ -47,8 +47,32 @@ func TestProgressAndStatus(t *testing.T) {
 		t.Fatal("manual overwritten")
 	}
 	apply(t, &d, Request{Op: "edit", ID: 1, Patch: Patch{Progress: ptr("auto")}})
-	if Views(d)[1].EffectiveProgress != 100 || d.Tasks[0].Progress != 50 {
-		t.Fatal("auto lost stored progress")
+	if Views(d)[1].EffectiveProgress != 100 || d.Tasks[0].Progress != 0 {
+		t.Fatal("auto must clear manual progress and calculate from children")
+	}
+	apply(t, &d, Request{Op: "rm", ID: 2})
+	if Views(d)[1].EffectiveProgress != 0 {
+		t.Fatal("removing the last child restored old manual progress")
+	}
+}
+
+func TestAutoClearsLeafProgressAndPreservesCompletion(t *testing.T) {
+	for _, progress := range []string{"40", "100"} {
+		t.Run(progress, func(t *testing.T) {
+			d := model.Empty()
+			apply(t, &d, Request{Op: "add", Patch: Patch{Title: ptr("leaf"), Progress: ptr(progress)}})
+			apply(t, &d, Request{Op: "edit", ID: 1, Patch: Patch{Progress: ptr("auto")}})
+			if task := d.Tasks[0]; task.Progress != 0 || task.ProgressMode != "auto" || task.Status != "todo" || Views(d)[1].EffectiveProgress != 0 {
+				t.Fatal(task, Views(d)[1])
+			}
+			apply(t, &d, Request{Op: "done", ID: 1})
+			completedAt := d.Tasks[0].CompletedAt
+			apply(t, &d, Request{Op: "edit", ID: 1, Patch: Patch{Progress: ptr("100")}})
+			apply(t, &d, Request{Op: "edit", ID: 1, Patch: Patch{Progress: ptr("auto")}})
+			if task := d.Tasks[0]; task.Progress != 100 || task.ProgressMode != "auto" || task.Status != "done" || task.CompletedAt != completedAt || Views(d)[1].EffectiveProgress != 100 {
+				t.Fatal(task, Views(d)[1])
+			}
+		})
 	}
 }
 

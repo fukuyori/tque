@@ -2,7 +2,7 @@
 
 [English](user-manual.md) | [日本語](user-manual.ja.md)
 
-Applies to tque 0.9.0.
+Applies to tque 0.9.1.
 
 tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both interfaces use the same saved data. This manual is in English; it does not change the language of messages displayed by the application.
 
@@ -366,7 +366,7 @@ A parent/child relationship describes the breakdown of work. A dependency identi
 
 There are two progress modes:
 
-- **Automatic (auto):** the default. An incomplete parent displays the average of its immediate children's effective progress, rounded down. A task without children displays its stored value, initially zero.
+- **Automatic (auto):** the default. Setting `auto` discards manual progress and resets the stored value to 0%. An incomplete parent displays the average of its immediate children's effective progress, rounded down. Without children it displays 0%. Completed tasks retain 100% for both stored and displayed progress.
 - **Manual (manual):** setting a number switches to this mode. The value does not follow children. Use `edit ID -p auto`, or `p` then `auto` in the TUI, to return to automatic mode.
 
 For example, children at 20% and 80% give an automatic parent 50%. In deeper hierarchies, each parent averages its immediate children, not all leaf tasks together.

@@ -223,6 +223,10 @@ func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) 
 		if p.Progress != nil {
 			if *p.Progress == "auto" {
 				t.ProgressMode = "auto"
+				t.Progress = 0
+				if t.Status == "done" {
+					t.Progress = 100
+				}
 			} else {
 				v := *p.Progress
 				if v == "" || strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {

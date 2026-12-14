@@ -117,7 +117,7 @@ func TestParentCompletionAndManualProgress(t *testing.T) {
 	}
 	exec("edit", "2", "-p", "40")
 	exec("edit", "1", "-p", "auto")
-	if parent := rows()[0]; parent.ProgressMode != "auto" || parent.EffectiveProgress != 40 || parent.Status != "todo" {
+	if parent := rows()[0]; parent.ProgressMode != "auto" || parent.Progress != 0 || parent.EffectiveProgress != 40 || parent.Status != "todo" {
 		t.Fatal(parent)
 	}
 	exec("done", "2")
