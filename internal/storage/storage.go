@@ -99,6 +99,12 @@ func Decode(data []byte) (model.Document, error) {
 		if schema >= 4 {
 			allowed = append(allowed, "note")
 		}
+		if schema >= 5 {
+			allowed = append(allowed, "start_at", "registrant", "assignee")
+		}
+		if schema >= 6 {
+			allowed = append(allowed, "updated_at")
+		}
 		if err := strictjson.Allowed(t, allowed...); err != nil {
 			return bad(err)
 		}

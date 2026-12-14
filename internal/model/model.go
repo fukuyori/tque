@@ -12,10 +12,14 @@ type Task struct {
 	ParentID     *int64  `json:"parent_id,omitempty"`
 	DependsOn    []int64 `json:"depends_on,omitempty"`
 	StartDate    string  `json:"start_date,omitempty"`
+	StartAt      string  `json:"start_at,omitempty"`
 	DueDate      string  `json:"due_date,omitempty"`
+	Registrant   string  `json:"registrant,omitempty"`
+	Assignee     string  `json:"assignee,omitempty"`
 	Progress     int     `json:"progress"`
 	ProgressMode string  `json:"progress_mode"`
 	CreatedAt    string  `json:"created_at"`
+	UpdatedAt    string  `json:"updated_at,omitempty"`
 	CompletedAt  string  `json:"completed_at,omitempty"`
 	// Note is free multi-line text; see engine.Note for the stored form.
 	Note string `json:"note,omitempty"`
@@ -27,10 +31,10 @@ type Document struct {
 	Tasks         []Task `json:"tasks"`
 }
 
-// SchemaVersion 4 adds the task note to version 3, which stores relationships
-// using stable internal identities. Storage also reads versions 2 and 3 and
+// SchemaVersion 6 adds automatic task update timestamps to version 5. Storage also reads
+// older versions and
 // migrates them on the next successful write.
-const SchemaVersion = 4
+const SchemaVersion = 6
 
 func Empty() Document { return Document{SchemaVersion: SchemaVersion, Tasks: []Task{}} }
 

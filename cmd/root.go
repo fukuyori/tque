@@ -361,6 +361,9 @@ func attributeFlags(c *cobra.Command, edit bool) {
 		c.Flags().StringP("title", "t", "", "タイトル")
 	}
 	c.Flags().StringP("start", "s", "", "開始日")
+	c.Flags().String("start-at", "", "開始日時（RFC3339、例: 2026-12-14T09:00:00+09:00）")
+	c.Flags().String("registrant", "", "登録者")
+	c.Flags().String("assignee", "", "担当者")
 	c.Flags().StringP("due", "d", "", "期日")
 	c.Flags().StringP("progress", "p", "", "0..100 または auto")
 	c.Flags().StringArray("dep", nil, "依存ID（カンマ区切り・繰返し可）")
@@ -379,7 +382,7 @@ func parsePatch(c *cobra.Command, add bool) (engine.Patch, error) {
 	for _, item := range []struct {
 		name string
 		dst  **string
-	}{{"title", &p.Title}, {"progress", &p.Progress}, {"start", &p.Start}, {"due", &p.Due}} {
+	}{{"title", &p.Title}, {"progress", &p.Progress}, {"start", &p.Start}, {"due", &p.Due}, {"start-at", &p.StartAt}, {"registrant", &p.Registrant}, {"assignee", &p.Assignee}} {
 		if !f.Changed(item.name) {
 			continue
 		}
@@ -478,7 +481,7 @@ func formatDetail(v engine.View) string {
 		deps = []string{"なし"}
 	}
 	s := FormatTask(v) + "\n"
-	s += fmt.Sprintf("開始: %s\n期日: %s\n親: %s\n依存: %s\n作成: %s\n完了: %s\n", v.StartDate, v.DueDate, parent, strings.Join(deps, ", "), v.CreatedAt, v.CompletedAt)
+	s += fmt.Sprintf("開始: %s\n開始日時: %s\n期日: %s\n登録者: %s\n担当者: %s\n親: %s\n依存: %s\n作成: %s\n更新: %s\n完了: %s\n", v.StartDate, v.StartAt, v.DueDate, v.Registrant, v.Assignee, parent, strings.Join(deps, ", "), v.CreatedAt, v.UpdatedAt, v.CompletedAt)
 	if v.Note != "" {
 		s += "\n備考:\n" + v.Note + "\n"
 	}

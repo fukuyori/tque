@@ -21,7 +21,7 @@ func schema3Tasks(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := bytes.Replace(b, []byte(`"schema_version": 4`), []byte(`"schema_version": 3`), 1)
+	old := bytes.Replace(b, []byte(`"schema_version": 6`), []byte(`"schema_version": 3`), 1)
 	if bytes.Equal(old, b) {
 		t.Fatal("schema version not found")
 	}
@@ -59,7 +59,7 @@ func TestSchema3MigratesOnFirstChange(t *testing.T) {
 		t.Fatal("backup mismatch")
 	}
 	saved := readBytes(t, path)
-	if !bytes.Contains(saved, []byte(`"schema_version": 4`)) || !bytes.Contains(saved, []byte(`"note": "一行目\n\t二行目"`)) {
+	if !bytes.Contains(saved, []byte(`"schema_version": 6`)) || !bytes.Contains(saved, []byte(`"note": "一行目\n\t二行目"`)) {
 		t.Fatal(string(saved))
 	}
 	loaded, err := s.Read(context.Background())
@@ -127,7 +127,7 @@ func TestNoteStorageValidation(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	future := bytes.Replace(old, []byte(`"schema_version": 3`), []byte(`"schema_version": 5`), 1)
+	future := bytes.Replace(old, []byte(`"schema_version": 3`), []byte(`"schema_version": 7`), 1)
 	if _, err := Decode(future); kind(err) != "UnsupportedSchema" {
 		t.Fatal(err)
 	}

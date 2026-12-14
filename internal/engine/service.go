@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +22,7 @@ type Service struct {
 	Now  func() time.Time
 }
 type Patch struct {
-	Title, Progress, Start, Due *string
+	Title, Progress, Start, Due, StartAt, Registrant, Assignee *string
 	// Note replaces the note; an empty value removes it.
 	Note      *string
 	ParentSet bool
@@ -32,7 +33,7 @@ type Patch struct {
 
 // Empty reports whether the patch changes no attribute.
 func (p Patch) Empty() bool {
-	return p.Title == nil && p.Progress == nil && p.Start == nil && p.Due == nil && p.Note == nil && !p.ParentSet && !p.DepsSet
+	return p.Title == nil && p.Progress == nil && p.Start == nil && p.Due == nil && p.StartAt == nil && p.Registrant == nil && p.Assignee == nil && p.Note == nil && !p.ParentSet && !p.DepsSet
 }
 
 type Request struct {
@@ -127,16 +128,27 @@ func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) 
 		if _, err := rand.Read(key[:]); err != nil {
 			return 0, nil, err
 		}
-		d.Tasks = append(d.Tasks, model.Task{InternalID: hex.EncodeToString(key[:]), ID: r.ID, Status: "todo", ProgressMode: "auto", CreatedAt: now.UTC().Format(time.RFC3339)})
+		created := now.UTC().Format(time.RFC3339)
+		d.Tasks = append(d.Tasks, model.Task{InternalID: hex.EncodeToString(key[:]), ID: r.ID, Status: "todo", ProgressMode: "auto", CreatedAt: created, UpdatedAt: created})
 		idx = len(d.Tasks) - 1
 	} else if idx < 0 {
 		return 0, nil, model.Err("NotFound", "task #%d", r.ID)
 	}
 	t := &d.Tasks[idx]
+	before := *t
 	switch r.Op {
 	case "renumber":
+		oldIDs := make(map[string]int64, len(d.Tasks))
+		for _, task := range d.Tasks {
+			oldIDs[task.InternalID] = task.ID
+		}
 		if err := Renumber(d, r.ID, r.NewID); err != nil {
 			return 0, nil, err
+		}
+		for i := range d.Tasks {
+			if oldIDs[d.Tasks[i].InternalID] != d.Tasks[i].ID {
+				d.Tasks[i].UpdatedAt = now.UTC().Format(time.RFC3339)
+			}
 		}
 		return r.NewID, nil, nil
 	case "add", "edit":
@@ -157,6 +169,25 @@ func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) 
 				return 0, nil, e
 			}
 			t.Title = v
+		}
+		for _, field := range []struct {
+			in  *string
+			out *string
+		}{{p.Registrant, &t.Registrant}, {p.Assignee, &t.Assignee}} {
+			if field.in != nil {
+				v, e := Metadata(*field.in)
+				if e != nil {
+					return 0, nil, e
+				}
+				*field.out = v
+			}
+		}
+		if p.StartAt != nil {
+			v, e := StartAt(*p.StartAt)
+			if e != nil {
+				return 0, nil, e
+			}
+			t.StartAt = v
 		}
 		if p.ParentSet {
 			t.ParentID = p.Parent
@@ -224,12 +255,14 @@ func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) 
 			t.Progress = 100
 			t.ProgressMode = "auto"
 			t.CompletedAt = now.UTC().Format(time.RFC3339)
+			t.UpdatedAt = t.CompletedAt
 		}
 	case "undone":
 		if t.Status != "todo" {
 			t.Status = "todo"
 			t.Progress = 0
 			t.CompletedAt = ""
+			t.UpdatedAt = now.UTC().Format(time.RFC3339)
 		}
 	case "rm":
 		ids, err := Removal(*d, r.ID, r.Cascade)
@@ -250,6 +283,9 @@ func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) 
 		return r.ID, ids, nil
 	default:
 		return 0, nil, model.Err("InvalidInput", "unknown operation %q", r.Op)
+	}
+	if (r.Op == "add" || r.Op == "edit") && !reflect.DeepEqual(before, *t) {
+		t.UpdatedAt = now.UTC().Format(time.RFC3339)
 	}
 	return r.ID, nil, nil
 }

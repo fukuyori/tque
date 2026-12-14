@@ -850,6 +850,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.begin("start", v.StartDate)
 			case "d":
 				m.begin("due", v.DueDate)
+			case "t":
+				m.begin("startat", v.StartAt)
+			case "R":
+				m.begin("registrant", v.Registrant)
+			case "w":
+				m.begin("assignee", v.Assignee)
 			case "p":
 				value := v.ProgressMode
 				if value == "manual" {
@@ -879,7 +885,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 func (m *Model) editing() bool {
 	switch m.mode {
-	case "add", "child", "title", "start", "due", "progress", "deps", "search", "renumber", "goto":
+	case "add", "child", "title", "start", "due", "startat", "registrant", "assignee", "progress", "deps", "search", "renumber", "goto":
 		return true
 	}
 	return false
@@ -939,6 +945,12 @@ func (m *Model) request() (engine.Request, error) {
 		r.Patch.Start = &s
 	case "due":
 		r.Patch.Due = &s
+	case "startat":
+		r.Patch.StartAt = &s
+	case "registrant":
+		r.Patch.Registrant = &s
+	case "assignee":
+		r.Patch.Assignee = &s
 	case "progress":
 		r.Patch.Progress = &s
 	case "deps":

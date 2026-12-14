@@ -27,6 +27,33 @@ func Title(s string) (string, error) {
 	return s, nil
 }
 
+func Metadata(s string) (string, error) {
+	if !utf8.ValidString(s) {
+		return "", model.Err("InvalidInput", "invalid UTF-8 metadata")
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return "", model.Err("InvalidInput", "metadata contains a control character")
+		}
+	}
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > 200 {
+		return "", model.Err("InvalidInput", "metadata must contain at most 200 code points")
+	}
+	return s, nil
+}
+
+func StartAt(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil || t.Year() < 1 {
+		return "", model.Err("InvalidInput", "invalid start datetime %q (use RFC3339)", s)
+	}
+	return t.UTC().Format(time.RFC3339), nil
+}
+
 // NoteLimit is the maximum number of code points in a stored note.
 const NoteLimit = 10000
 
@@ -128,8 +155,11 @@ func Validate(d model.Document) error {
 		if t.Status == "done" && (t.Progress != 100 || t.CompletedAt == "") || t.Status == "todo" && t.CompletedAt != "" {
 			return model.Err("InvalidInput", "#%d inconsistent completion", t.ID)
 		}
-		for _, s := range []string{t.CreatedAt, t.CompletedAt} {
+		for _, s := range []string{t.CreatedAt, t.CompletedAt, t.UpdatedAt} {
 			if s == "" && s == t.CompletedAt && t.Status == "todo" {
+				continue
+			}
+			if s == "" && s == t.UpdatedAt {
 				continue
 			}
 			v, e := time.Parse(time.RFC3339, s)
@@ -139,6 +169,18 @@ func Validate(d model.Document) error {
 		}
 		if t.CreatedAt == "" {
 			return model.Err("InvalidInput", "#%d missing created_at", t.ID)
+		}
+		for _, s := range []string{t.Registrant, t.Assignee} {
+			v, e := Metadata(s)
+			if e != nil || v != s {
+				return model.Err("InvalidInput", "#%d invalid registration metadata", t.ID)
+			}
+		}
+		if t.StartAt != "" {
+			v, e := StartAt(t.StartAt)
+			if e != nil || v != t.StartAt {
+				return model.Err("InvalidInput", "#%d invalid start_at", t.ID)
+			}
 		}
 		for _, s := range []string{t.StartDate, t.DueDate} {
 			if s != "" {

@@ -65,7 +65,7 @@ func (m *Model) listHeader() string {
 	c := m.columns()
 	line := fmt.Sprintf("  %*s %s ", c.id, "ID", pad("状態", 4)) + pad("  タスク", c.task) + " " + pad("進捗", c.progress)
 	if c.date > 0 {
-		line += " " + pad("期日", 10) + " "
+		line += " " + pad("担当者", 10) + " "
 	}
 	return line
 }
@@ -259,12 +259,7 @@ func (m *Model) row(v engine.View) string {
 	progress := fmt.Sprintf("%3d%%", v.EffectiveProgress)
 	date := ""
 	if c.date > 0 {
-		date = " " + pad(v.DueDate, 10)
-		if v.Status == "todo" && v.DueDate != "" && v.DueDate < m.today {
-			date += "!"
-		} else {
-			date += " "
-		}
+		date = " " + pad(ansi.Cut(safe(v.Assignee), 0, 10), 10) + " "
 	}
 	bar := fmt.Sprintf("[%s%s] ", strings.Repeat("#", v.EffectiveProgress/10), strings.Repeat(".", 10-v.EffectiveProgress/10))
 	if !c.bar {
@@ -304,13 +299,6 @@ func (m *Model) row(v engine.View) string {
 		if v.Blocked && v.Status != "done" {
 			tags = strings.Replace(tags, "!dep", lipgloss.NewStyle().Foreground(lipgloss.Color("11")).Render("!dep"), 1)
 		}
-		if v.Status == "todo" && v.DueDate != "" {
-			if v.DueDate < m.today {
-				date = lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Render(date)
-			} else if v.DueDate == m.today {
-				date = lipgloss.NewStyle().Foreground(lipgloss.Color("11")).Render(date)
-			}
-		}
 	}
 	suffix := tags + " " + bar + progress + date
 	line := prefix + pad(indent+branch+title, budget) + suffix
@@ -325,7 +313,7 @@ func (m *Model) row(v engine.View) string {
 }
 func (m *Model) summary() []string {
 	if m.editing() {
-		label := map[string]string{"add": "新規（親なし）", "child": fmt.Sprintf("#%d の子を追加", m.draftID), "title": "タイトル", "renumber": "番号変更", "goto": "番号へ移動", "start": "開始日", "due": "期日", "progress": "進捗", "deps": "依存ID", "search": "タイトル検索"}[m.mode]
+		label := map[string]string{"add": "新規（親なし）", "child": fmt.Sprintf("#%d の子を追加", m.draftID), "title": "タイトル", "renumber": "番号変更", "goto": "番号へ移動", "start": "開始日", "startat": "開始日時", "registrant": "登録者", "assignee": "担当者", "due": "期日", "progress": "進捗", "deps": "依存ID", "search": "タイトル検索"}[m.mode]
 		line := safe(m.input.text[:m.input.pos]) + "|" + safe(m.input.text[m.input.pos:])
 		pos := ansi.StringWidth(safe(m.input.text[:m.input.pos]))
 		left := max(0, pos-(m.width-4))
@@ -338,6 +326,8 @@ func (m *Model) summary() []string {
 			hint = "↑↓/PgUp/PgDn:結果移動  Enter:検索確定  Esc:開始前に戻す"
 		case "start", "due":
 			hint = "YYYY-MM-DD / today / +Nd / 空欄で解除"
+		case "startat":
+			hint = "RFC3339形式 / 空欄で解除"
 		case "progress":
 			hint = "0..100:手動固定 / auto:自動集計"
 		case "renumber":
@@ -420,7 +410,7 @@ func (m *Model) footer() string {
 func (m *Model) pageLines() []string {
 	var s string
 	if m.mode == "help" {
-		s = "移動\n上下/j/k:選択  左右:折り畳み・親子移動\nJ/K:選択位置固定で下/上へスクロール（空行は飛ばす）\ng:番号を入力してEnterで移動（折り畳まれた祖先は展開）\nEnter:全文詳細  Esc:戻る\n\n追加・編集\na:親なしで追加  A:子として追加\ni:番号変更 e:タイトル s:開始日 d:期日 p:進捗 l:依存先\nn:備考を外部エディタで編集（EDITOR、未設定時はnotepad/vi）。保存して閉じると反映\nSpace:完了/未完了  +/-:進捗±10（手動固定）\nx/Delete:削除確認 y:削除 n/Esc/Enter:取消\n\n検索・表示\n/:タイトル検索 Enter:条件保持 Esc:開始前へ\n入力中は左右:文字移動、Space・j/k・?:入力文字\n検索適用後は左右:表示上の親子移動\nf:全件→未完了→今日まで→期限超過→着手可能\nc:完了表示切替（全件/未完了。その他の表示条件からは全件へ）\no:ID順/期日順/名前順 r:データ再読込\n一覧のEscは検索だけ解除（表示条件は維持）\n[manual]:手動固定 [note]:備考あり [context]:文脈用祖先 !dep:依存待ち\n期日の!:未完了で期限超過\n\n終了\nq/Ctrl+C:終了。入力中のqは文字\n保存中のCtrl+C:成功後に終了、失敗時は画面に戻る\n\n"
+		s = "移動\n上下/j/k:選択  左右:折り畳み・親子移動\nJ/K:選択位置固定で下/上へスクロール（空行は飛ばす）\ng:番号を入力してEnterで移動（折り畳まれた祖先は展開）\nEnter:全文詳細  Esc:戻る\n\n追加・編集\na:親なしで追加  A:子として追加\ni:番号変更 e:タイトル s:開始日 t:開始日時 d:期日 p:進捗 l:依存先\nR:登録者 w:担当者 n:備考を外部エディタで編集\nSpace:完了/未完了  +/-:進捗±10（手動固定）\nx/Delete:削除確認 y:削除 n/Esc/Enter:取消\n\n検索・表示\n/:タイトル検索 Enter:条件保持 Esc:開始前へ\n入力中は左右:文字移動、Space・j/k・?:入力文字\n検索適用後は左右:表示上の親子移動\nf:全件→未完了→今日まで→期限超過→着手可能\nc:完了表示切替（全件/未完了。その他の表示条件からは全件へ）\no:ID順/期日順/名前順 r:データ再読込\n一覧のEscは検索だけ解除（表示条件は維持）\n[manual]:手動固定 [note]:備考あり [context]:文脈用祖先 !dep:依存待ち\n\n終了\nq/Ctrl+C:終了。入力中のqは文字\n保存中のCtrl+C:成功後に終了、失敗時は画面に戻る\n\n"
 		if m.rootID != 0 {
 			s += fmt.Sprintf("起点\n%s (#%d)\n--root指定中は起点と子孫だけを表示。aは起点の子として追加\n\n", strings.Join(m.rootPath(m.rootID), " > "), m.rootID)
 		}
@@ -430,7 +420,7 @@ func (m *Model) pageLines() []string {
 		if !ok {
 			return []string{"対象タスクなし"}
 		}
-		s = fmt.Sprintf("#%d %s\n状態: %s\n進捗: %d%% [%s]（保存値: %d%%）\n開始: %s\n期日: %s\n作成: %s\n完了: %s\n%s\n", v.ID, safe(v.Title), v.Status, v.EffectiveProgress, v.ProgressMode, v.Progress, v.StartDate, v.DueDate, v.CreatedAt, v.CompletedAt, m.relationship(v))
+		s = fmt.Sprintf("#%d %s\n状態: %s\n進捗: %d%% [%s]（保存値: %d%%）\n開始: %s\n開始日時: %s\n期日: %s\n登録者: %s\n担当者: %s\n作成: %s\n更新: %s\n完了: %s\n%s\n", v.ID, safe(v.Title), v.Status, v.EffectiveProgress, v.ProgressMode, v.Progress, v.StartDate, v.StartAt, v.DueDate, v.Registrant, v.Assignee, v.CreatedAt, v.UpdatedAt, v.CompletedAt, m.relationship(v))
 		if v.ParentID != nil {
 			s += "親タイトル: " + safe(m.views[*v.ParentID].Title) + "\n"
 		}
