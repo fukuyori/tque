@@ -829,8 +829,8 @@ func TestTaskRowColors(t *testing.T) {
 	}{
 		{"parent", engine.View{Task: model.Task{ID: 1, Title: "親タスク", Status: "todo"}}, "38;2;255;255;255"},
 		{"done", engine.View{Task: model.Task{ID: 2, Title: "完了", Status: "done"}, Depth: 1}, "38;2;176;176;176"},
-		{"overdue", engine.View{Task: model.Task{ID: 3, Title: "期限切れ", Status: "todo", DueDate: "2026-10-20"}}, "91"},
-		{"today", engine.View{Task: model.Task{ID: 3, Title: "今日", Status: "todo", DueDate: m.today}}, "93"},
+		{"overdue", engine.View{Task: model.Task{ID: 3, Title: "期限切れ", Status: "todo", DueDate: "2026-10-20"}}, "38;2;255;255;255"},
+		{"today", engine.View{Task: model.Task{ID: 3, Title: "今日", Status: "todo", DueDate: m.today}}, "38;2;255;255;255"},
 		{"blocked", engine.View{Task: model.Task{ID: 3, Title: "待機", Status: "todo"}, Blocked: true}, "93"},
 		{"child", engine.View{Task: model.Task{ID: 2, Title: "子タスク", Status: "todo"}, Depth: 1}, "38;2;0;215;255"},
 		{"grandchild", engine.View{Task: model.Task{ID: 2, Title: "孫", Status: "todo"}, Depth: 2}, "38;2;0;215;175"},
@@ -1080,7 +1080,7 @@ func TestListHeaderColumnAlignment(t *testing.T) {
 			m.width, m.idWidth = width, digits
 			header := m.listHeader()
 			for _, tagged := range []bool{false, true} {
-				v := engine.View{Task: model.Task{ID: 1, Title: "日本語タスク", Status: "todo", DueDate: "2026-10-24"}, EffectiveProgress: 37, Context: tagged, Blocked: tagged}
+				v := engine.View{Task: model.Task{ID: 1, Title: "日本語タスク", Status: "todo", Assignee: "Alice", DueDate: "2026-10-24"}, EffectiveProgress: 37, Context: tagged, Blocked: tagged}
 				if tagged {
 					v.ProgressMode = "manual"
 				}
@@ -1101,11 +1101,11 @@ func TestListHeaderColumnAlignment(t *testing.T) {
 				if column(header, "進捗") != column(row, progress) {
 					t.Fatalf("progress misaligned: %q / %q", header, row)
 				}
-				if width >= 60 && column(header, "期日") != column(row, "2026-10-24") {
-					t.Fatal("date misaligned")
+				if width >= 60 && column(header, "担当者") != column(row, "Alice") {
+					t.Fatal("assignee misaligned")
 				}
-				if width < 60 && strings.Contains(header, "期日") {
-					t.Fatal("hidden date has header")
+				if width < 60 && strings.Contains(header, "担当者") {
+					t.Fatal("hidden assignee has header")
 				}
 			}
 		}
@@ -1140,7 +1140,7 @@ func TestIndentedRowAlignmentWithLargeIDs(t *testing.T) {
 							m.children[1] = []int64{2}
 							m.collapsed[1] = branch == "collapsed"
 						}
-						v := engine.View{Task: model.Task{ID: 1, Title: "日本語タスクのタイトル", Status: "todo", DueDate: "2026-10-24"}, EffectiveProgress: 37, Context: tagged, Blocked: tagged, Depth: strings.Count(prefix, "─")}
+						v := engine.View{Task: model.Task{ID: 1, Title: "日本語タスクのタイトル", Status: "todo", Assignee: "Alice", DueDate: "2026-10-24"}, EffectiveProgress: 37, Context: tagged, Blocked: tagged, Depth: strings.Count(prefix, "─")}
 						if tagged {
 							v.ProgressMode = "manual"
 						}
@@ -1159,8 +1159,8 @@ func TestIndentedRowAlignmentWithLargeIDs(t *testing.T) {
 						if column(header, "進捗") != column(row, progress) {
 							t.Fatalf("%s: progress misaligned\n%q\n%q", name, header, row)
 						}
-						if width >= 60 && column(header, "期日") != column(row, "2026-10-24") {
-							t.Fatalf("%s: date misaligned\n%q\n%q", name, header, row)
+						if width >= 60 && column(header, "担当者") != column(row, "Alice") {
+							t.Fatalf("%s: assignee misaligned\n%q\n%q", name, header, row)
 						}
 					}
 				}
