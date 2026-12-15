@@ -42,16 +42,67 @@ SignToolRunMinimized=yes
 
 [Files]
 Source: "{#StageDir}\tque.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\tque-server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README.ja.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDir}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\third-party-licenses\*"; DestDir: "{app}\third-party-licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\third-party-licenses-server\*"; DestDir: "{app}\third-party-licenses\tque-server"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Tasks]
+; Only the server PC runs the server (design 9). Unchecked by default so that
+; client PCs do not start an empty local server. Upgrades keep the choice.
+Name: "server"; Description: "Make this PC the tque server (start tque-server at logon)"; Flags: unchecked
+
+[Registry]
+; The server starts at logon for the current user (design 9). No admin rights.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "tque-server"; ValueData: """{app}\tque-server.exe"""; Flags: uninsdeletevalue; Tasks: server
+
+[Run]
+; Restart the server after installing or updating (design 9.2).
+Filename: "{app}\tque-server.exe"; Flags: nowait; Tasks: server
 
 [Code]
 const
   OwnershipKey = 'Software\tque\Installer';
+
+{ Stop the running server before files are replaced or removed (design 9.2).
+  tque-server.exe --quit waits until the server process has exited and
+  returns 0, or 1 when it did not exit in time. }
+function StopServer(var Message: String): Boolean;
+var
+  Exe: String;
+  Code: Integer;
+begin
+  Result := True;
+  Exe := ExpandConstant('{app}\tque-server.exe');
+  if not FileExists(Exe) then Exit;
+  if not Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code) then begin
+    Message := 'Cannot run tque-server.exe --quit to stop the tque server.';
+    Result := False;
+  end else if Code <> 0 then begin
+    Message := 'The tque server did not stop. Quit it from its notification area icon and try again.';
+    Result := False;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Message: String;
+begin
+  Result := '';
+  if not StopServer(Message) then Result := Message;
+end;
+
+function InitializeUninstall(): Boolean;
+var
+  Message: String;
+begin
+  Result := StopServer(Message);
+  if not Result then MsgBox(Message, mbError, MB_OK);
+end;
 
 function NormalizeEntry(Value: String): String;
 var
@@ -106,14 +157,13 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Value, Target: String;
-  First, Count, MigrationExitCode: Integer;
+  First, Count: Integer;
 begin
   if CurStep <> ssPostInstall then Exit;
-  if not Exec(ExpandConstant('{app}\tque.exe'), 'migrate-split', '', SW_HIDE,
-              ewWaitUntilTerminated, MigrationExitCode) then
-    RaiseException('Cannot start tque data migration.');
-  if MigrationExitCode <> 0 then
-    RaiseException('Data migration failed. Close tque on all PCs and run tque migrate-split to see the error. The original data backup is retained if migration started.');
+  { Old data is no longer migrated here; users run tque import (design 11). }
+  { A PC that stops being the server no longer starts it at logon. }
+  if not WizardIsTaskSelected('server') then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'tque-server');
   Target := ExpandConstant('{app}');
   Value := '';
   if RegValueExists(HKCU, 'Environment', 'Path') and

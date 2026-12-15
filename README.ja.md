@@ -6,7 +6,7 @@ CLIとTUIを一つの実行ファイルにまとめたタスク管理アプリ�
 
 現在は初期実装です。OSごとの実行検証、署名、配布準備の状態は [実装・検証記録](docs/implementation-status.md) を参照してください。
 
-導入後の操作、コマンド一覧、保存先の変更、トラブル時の対処は [利用マニュアル](docs/user-manual.ja.md) にまとめています。
+導入後の操作、コマンド一覧、サーバーと接続先の設定、トラブル時の対処は [利用マニュアル](docs/user-manual.ja.md) にまとめています。
 
 Windows版の対象はWindows 11です。インストーラーはビルド22000以上を要求し、Windows 10にはインストールできません。
 
@@ -38,7 +38,7 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 ./.work/build/tque-$(go env GOOS)-$(go env GOARCH)
 ```
 
-`go.mod`のtoolchainはGo 1.27.3です。ビルド時に必要なツールチェーンと依存を取得します。実行時にGo、PowerShell、外部DBは不要です。
+`go.mod`のtoolchainはGo 1.27.3です。ビルド時に必要なツールチェーンと依存を取得します。実行時にGo、PowerShell、外部DBは不要です。Windows向けのビルドでは、サーバー `tque-server-windows-ARCH.exe` も作成し、`VERSION` の版番号を埋め込みます。
 
 ## CLI
 
@@ -46,7 +46,7 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 
 実行ファイルをPATHの通った場所へ配置した場合の例です。例のIDは、追加時に表示された実際のIDに読み替えてください。
 
-表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。番号は全ファイルを通した番号です。第1階層を `tasks.json`、第2階層ごとのタスクと全子孫を `tasks/<内部ID>.json` に保存します。旧データは導入時に `tque migrate-split` で移行し、原本を `tasks.before-split.backup` に残します。ファイルをまたぐ依存関係と階層・所属ファイルを変える移動は登録できません。
+表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。削除した番号は再利用しません。0.9以前のデータは `tque import フォルダ` で取り込みます（利用マニュアルを参照）。
 
 最上位（第一階層）のタスクは `new` で作成します。`add` は子タスク用で、`--parent ID` が必須です。`new` でも、親指定以外の作成用属性フラグを使用できます。 従来の親指定なしの `tque add "タイトル"` は、`tque new "タイトル"` に置き換えてください。`add` で `--parent ID` を省略すると、引数エラー（終了コード2）になります。
 
@@ -78,9 +78,10 @@ tque rm 1 --cascade
 - 進捗100%だけでは完了になりません。親の完了は子へ伝播せず、親を完了にできるのは子孫がすべて完了している場合だけです。
 - 自動進捗は直下の子の表示進捗の平均です。`[manual]`は手動固定です。
 - 依存待ちは警告であり、編集や完了を禁止しません。外部のタスクから依存されているタスクの削除は拒否します。
-- 終了コードは0が成功、1が業務・設定・保存エラー、2が引数エラー、3が保存結果不明です。3の場合は追加操作をそのまま再送せず、再読込して結果を確認してください。
+- 終了コードは0が成功、1が業務・設定・サーバーのエラー、2が引数エラー、3が結果不明、4がサーバーに接続できない（未送信のため再実行してよい）です。3の場合は同じ操作を再実行せず、表示された要求IDを `tque request 要求ID` で確認してください。
+- `tque export [ファイル]` は全タスクを `ls --json` と同じ形式で出力します。`tque token show` / `tque token renew` はサーバーPCで接続用のトークンを表示・再発行します。
 
-`rm`は確認なしで削除し、Undoはありません。保存成功後のロック解放失敗では保存済みの結果と`saved; unlock failed`を表示して終了コード1を返します。再実行前にデータを確認し、追加を自動再試行しないでください。
+`rm`は確認なしで削除し、Undoはありません。
 
 ## TUI
 
@@ -105,8 +106,8 @@ tque rm 1 --cascade
 | f | 全件→未完了→今日まで→期限超過→着手可能 |
 | c | 完了タスクの表示切替（全件 ↔ 未完了。その他の表示条件からは全件へ） |
 | o | ID順・期日順・名前順を切替 |
-| r | 保存データを再読込 |
-| ? | 操作ヘルプ。保存先・最新通知の全文も確認可能 |
+| r | サーバーから再読込 |
+| ? | 操作ヘルプ。接続先・最新通知の全文も確認可能 |
 | q / Ctrl+C | 終了。入力中のqは文字として入力 |
 
 属性入力はEnterで保存、Escで取消。日付・依存先の空欄は解除です。備考のエディタは環境変数`EDITOR`で指定します。未設定の場合はWindowsでは`notepad`、その他では`vi`です。備考の全文は全文詳細に表示します。検索入力はEnterで条件を維持、Escで入力開始前へ戻ります。一覧のEscは検索だけを解除し、fの条件は維持します。
@@ -119,46 +120,42 @@ TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最�
 
 検索・絞り込み中は一致したタスクの祖先を`[context]`で残します。一致件数には祖先を含めません。`!dep`は依存待ち、期日末尾の`!`は未完了の期限超過です。詳細で未完了の依存先IDを確認できます。
 
-保存は操作ごとに行います。保存中の更新入力は無視し、保存中はCtrl+Cだけが終了予約となり、成功が判明してから終了します。qは無視します。別プロセスと競合した場合は最新データを読み込み、編集案を保持して再確認を求めます。
+保存は操作ごとに行います。保存中の更新入力は無視し、保存中はCtrl+Cだけが終了予約となり、成功が判明してから終了します。qは無視します。編集したタスクが他で変更されていた場合は最新データを読み込み、編集案を保持して再確認を求めます。他のPCの変更は約2秒以内に反映します。サーバーに接続できない間は上部に「接続断」と表示し、再接続するまで編集できません。
 
-## 保存先
+## サーバー
 
-3 OSとも設定ファイルは`~/.tque/config.json`、データの既定保存先は`~/.tque`です。アプリは設定ファイルを自動作成しません。
+tque 1.0.0では、1台のWindows PCで動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
 
-```json
-{
-  "data_dir": "~/tque-data"
-}
-```
+- サーバーPCでは、Windowsインストーラーで「Make this PC the tque server」を選びます。サーバーはログオン時に起動し、通知領域（タスクトレイ）に常駐します（開始・停止・今すぐバックアップ・終了）。サーバーPCのクライアントは設定不要です。
+- 他のPCから接続する場合は、サーバーPCで `listen_tls`（既定のポートは8766）を設定し、`tque token show` で表示したトークンと証明書のフィンガープリントを、各クライアントの `~/.tque/config.json` の `servers` に写します。クライアントはフィンガープリントで証明書を照合し、他のPCへ平文HTTPでトークンを送りません。
+- サーバーは開始時・1日1回・メニューからの指示でDBをバックアップし、20世代を残します。復旧は、サーバーを停止してファイルを差し替える手作業です。
+- 全PCで同じバージョンのtqueを使ってください。
+- 0.9以前のデータは自動では移行しません。`tque import フォルダ` で一度だけ取り込みます。
 
-Windowsの絶対パス例は`"D:/tque-data"`です。相対パスはconfig.jsonのあるディレクトリが基準です。環境変数は展開しません。不正な設定を既定値で代替せず、エラーで停止します。設定変更後は再起動してください。
-
-保存ディレクトリには共通の `tasks.json`、分割ファイルを置く `tasks/`、OSロック用の `lock` を置きます。変更前の各ファイルを `<ファイル名>.backup` に保持します。ファイル不足時は可能な範囲で続行し、破損時はエラーで停止します。PC間の同期・競合判定はDropboxが担当し、アプリでは行いません。
-
-保存先の変更でデータを自動移動しません。移行・バックアップ復旧時はすべてのtqueを終了し、共通ファイルと `tasks/` 以下をまとめて保全してください。詳しい手順は [利用マニュアルの保存先・復旧手順](docs/user-manual.ja.md#保存先を設定する) を参照してください。
+設定、取り込み、バックアップ、復旧の手順は [利用マニュアル](docs/user-manual.ja.md#サーバーと接続先を設定する) を参照してください。
 
 ## GitHub ActionsでのZIP作成
 
 `test-and-package`はブランチpush、`v*`タグのpush、pull request、手動実行で起動します。`VERSION`を検査し、Windows・macOS・Linuxでのテスト成功後、Ubuntu上で各OSのamd64／arm64向けに6種類のZIPを作成します。バージョンは`VERSION`から取得します。
 
 ```text
-tque-0.9.2-windows-amd64.zip
-tque-0.9.2-windows-arm64.zip
-tque-0.9.2-darwin-amd64.zip
-tque-0.9.2-darwin-arm64.zip
-tque-0.9.2-linux-amd64.zip
-tque-0.9.2-linux-arm64.zip
+tque-1.0.0-windows-amd64.zip
+tque-1.0.0-windows-arm64.zip
+tque-1.0.0-darwin-amd64.zip
+tque-1.0.0-darwin-arm64.zip
+tque-1.0.0-linux-amd64.zip
+tque-1.0.0-linux-arm64.zip
 ```
 
-`darwin`はmacOSです。ZIP内の同名ディレクトリに、アプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`）、英語・日本語のREADME、CHANGELOG、docs全体（両言語の操作マニュアル・設計／レビュー記録・検証記録・チェックリスト・設定例）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
+`darwin`はmacOSです。ZIP内の同名ディレクトリに、クライアントのアプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`。サーバー`tque-server.exe`はWindowsインストーラーにだけ含めます）、英語・日本語のREADME、CHANGELOG、docs全体（両言語の操作マニュアル・設計／レビュー記録・検証記録・チェックリスト・設定例）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
 
 GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** から対象を取得します。各ArtifactにはZIPと`.zip.sha256`チェックサムを含みます。ダウンロードするアーカイブの中に目的のZIPがあるため、中のZIPも展開してください。実行ファイルはランナーの一時ディレクトリでビルドし、リポジトリの`dist`には置きません。バージョンタグのpush時は、以下の手順でReleaseにも登録します。タグ作成や署名付きインストーラー作成は行いません。
 
 ### バージョンタグによるRelease公開
 
-`VERSION`の値と同じ名前のタグをpushします。例えば`0.9.2`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
+`VERSION`の値と同じ名前のタグをpushします。例えば`1.0.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
 
-3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 0.9.2`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
+3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 1.0.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
 
 公開するのは**タグのpush時だけ**です。ブランチpush・pull request・手動実行ではArtifactsの作成までに留めます。公開ジョブだけに組込み`GITHUB_TOKEN`の`contents: write`を付与し、個人アクセストークンは不要です。再実行しても既存Releaseを上書きしません。アップロードが失敗した場合は、残ったRelease／下書きと添付内容を確認してから再試行してください。タグの作成・pushは利用者が明示的に行います。[GitHub CLIのRelease作成仕様](https://cli.github.com/manual/gh_release_create)を参照しています。
 
@@ -200,14 +197,14 @@ tque completion fish | source
 
 [依存モジュール一覧](third-party-licenses/MODULES.txt)に取得対象のバージョンを記録し、対応するサブディレクトリに著作権表示とライセンス原文を保存しました。パッケージ作成時には、テスト用・ツール用の依存とサブディレクトリ内のライセンスを含め、モジュールグラフ全体から再取得します。特定の実行ファイルにリンクされる依存だけの一覧ではありません。
 
-Windowsは`build-installer.ps1`でInno Setupを使用します。`-Sign`指定時は実行ファイル、インストーラー、アンインストーラーに署名します。`CODESIGN_CERT`はwtmuxと同じく**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値もwtmuxと同じ`http://timestamp.sectigo.com`です。
+Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーには`tque.exe`と`tque-server.exe`を含めます。`-Sign`指定時は両方の実行ファイル、インストーラー、アンインストーラーに署名します。`CODESIGN_CERT`はwtmuxと同じく**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値もwtmuxと同じ`http://timestamp.sectigo.com`です。
 
 ```powershell
 # CODESIGN_CERTに証明書のサブジェクト名を設定した環境で実施
 ./scripts/build-installer.ps1 -Sign
 ```
 
-40桁のSHA1拇印で選ぶ場合は、`CODESIGN_CERT`に拇印を設定し、`-CertificateSelector Thumbprint`を追加してください。既定の選択方法は`SubjectName`で、証明書ファイルやPFXには対応しません。`-SignToolPath`／`-TimestampUrl`で検出先やタイムスタンプサービスを変更できます。CurrentUserの証明書ストアを既定とし、LocalMachineは`-MachineCertificateStore`を明示します。PowerShell 5.1と7で引数処理を確認済みです。設定・保存データはアンインストールで削除しません。`/n`と`/sha1`の指定方法は[MicrosoftのSignTool公式資料](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)を参照しています。
+40桁のSHA1拇印で選ぶ場合は、`CODESIGN_CERT`に拇印を設定し、`-CertificateSelector Thumbprint`を追加してください。既定の選択方法は`SubjectName`で、証明書ファイルやPFXには対応しません。`-SignToolPath`／`-TimestampUrl`で検出先やタイムスタンプサービスを変更できます。CurrentUserの証明書ストアを既定とし、LocalMachineは`-MachineCertificateStore`を明示します。PowerShell 5.1と7で引数処理を確認済みです。設定、サーバーのフォルダ、DBはアンインストールで削除しません。`/n`と`/sha1`の指定方法は[MicrosoftのSignTool公式資料](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)を参照しています。
 
 macOS/Linuxは`bash scripts/package-release.sh OS ARCH`でtar.gzとSHA256を作成します。ライセンス類を同梱します。macOSの署名・公証は別途対応が必要です。
 

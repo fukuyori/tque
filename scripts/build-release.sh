@@ -15,3 +15,8 @@ mkdir -p -- "$out"
 suffix=''; [[ "$target_os" != windows ]] || suffix=.exe
 GOOS="$target_os" GOARCH="$target_arch" CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags '-s -w' -o "$out/tque-$target_os-$target_arch$suffix" .
 printf 'Built tque %s (%s/%s)\n' "$version" "$target_os" "$target_arch"
+if [[ "$target_os" == windows ]]; then
+  # The server runs on Windows only; see build-release.ps1.
+  GOOS="$target_os" GOARCH="$target_arch" CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags "-s -w -H windowsgui -X main.version=$version" -o "$out/tque-server-$target_os-$target_arch.exe" ./cmd/tque-server
+  printf 'Built tque-server %s (%s/%s)\n' "$version" "$target_os" "$target_arch"
+fi

@@ -38,11 +38,11 @@ func TestProgressAndStatus(t *testing.T) {
 		t.Fatal(d)
 	}
 	apply(t, &d, Request{Op: "add", Patch: Patch{Title: ptr("新しい子"), ParentSet: true, Parent: ptr(int64(1))}})
-	if d.Tasks[1].ID != 2 {
-		t.Fatal("new ID is not highest remaining ID plus one", d.Tasks[1].ID)
+	if d.Tasks[1].ID != 3 {
+		t.Fatal("new ID is not the max used ID plus one", d.Tasks[1].ID)
 	}
 	apply(t, &d, Request{Op: "edit", ID: 1, Patch: Patch{Progress: ptr("50")}})
-	apply(t, &d, Request{Op: "done", ID: 2})
+	apply(t, &d, Request{Op: "done", ID: 3})
 	if Views(d)[1].EffectiveProgress != 50 {
 		t.Fatal("manual overwritten")
 	}
@@ -50,7 +50,7 @@ func TestProgressAndStatus(t *testing.T) {
 	if Views(d)[1].EffectiveProgress != 100 || d.Tasks[0].Progress != 0 {
 		t.Fatal("auto must clear manual progress and calculate from children")
 	}
-	apply(t, &d, Request{Op: "rm", ID: 2})
+	apply(t, &d, Request{Op: "rm", ID: 3})
 	if Views(d)[1].EffectiveProgress != 0 {
 		t.Fatal("removing the last child restored old manual progress")
 	}
@@ -134,7 +134,7 @@ func TestAddAfterRemoval(t *testing.T) {
 	for _, c := range []struct {
 		removed []int64
 		want    []int64
-	}{{[]int64{1}, []int64{2, 3, 4}}, {[]int64{3}, []int64{1, 2, 3}}, {[]int64{3, 2}, []int64{1, 2}}, {[]int64{3, 2, 1}, []int64{1}}} {
+	}{{[]int64{1}, []int64{2, 3, 4}}, {[]int64{3}, []int64{1, 2, 4}}, {[]int64{3, 2}, []int64{1, 4}}, {[]int64{3, 2, 1}, []int64{4}}} {
 		d := model.Empty()
 		for _, title := range []string{"a", "b", "c"} {
 			apply(t, &d, Request{Op: "add", Patch: Patch{Title: ptr(title)}})
@@ -235,5 +235,37 @@ func TestDeepHierarchy(t *testing.T) {
 	}
 	if Views(d)[1].EffectiveProgress != 77 {
 		t.Fatal("deep aggregation")
+	}
+}
+
+func TestMaxUsedIDPreventsReuse(t *testing.T) {
+	d := model.Empty()
+	for _, name := range []string{"a", "b", "c"} {
+		apply(t, &d, Request{Op: "add", Patch: Patch{Title: ptr(name)}})
+	}
+	if d.MaxUsedID != 3 {
+		t.Fatal("max used", d.MaxUsedID)
+	}
+	apply(t, &d, Request{Op: "rm", ID: 3})
+	apply(t, &d, Request{Op: "add", Patch: Patch{Title: ptr("d")}})
+	if got := d.Tasks[len(d.Tasks)-1].ID; got != 4 {
+		t.Fatal("deleted highest ID reused:", got)
+	}
+	apply(t, &d, Request{Op: "renumber", ID: 4, NewID: 10})
+	apply(t, &d, Request{Op: "rm", ID: 10})
+	if d.MaxUsedID != 10 {
+		t.Fatal("max used decreased:", d.MaxUsedID)
+	}
+	apply(t, &d, Request{Op: "add", Patch: Patch{Title: ptr("e")}})
+	if got := d.Tasks[len(d.Tasks)-1].ID; got != 11 {
+		t.Fatal("renumbered ID reused:", got)
+	}
+}
+
+func TestMaxUsedIDLimit(t *testing.T) {
+	d := model.Empty()
+	d.MaxUsedID = 9223372036854775807
+	if _, _, e := Apply(&d, Request{Op: "add", Patch: Patch{Title: ptr("x")}}, time.Now()); e == nil {
+		t.Fatal("ID limit accepted")
 	}
 }

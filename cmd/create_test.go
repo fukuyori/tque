@@ -86,7 +86,7 @@ func TestCreateCommands(t *testing.T) {
 
 func TestCreateUsageBeforeIO(t *testing.T) {
 	for _, args := range [][]string{{"add", "Missing"}, {"add", "Missing", "--note-file", "-"}, {"add", "Missing", "--note-file", "missing.txt"}} {
-		c := New(Options{Home: func() (string, error) {
+		c := New(Options{Connect: testConnect, Home: func() (string, error) {
 			t.Fatal("missing parent must be rejected before loading configuration")
 			return "", nil
 		}})
@@ -108,7 +108,7 @@ func (r rejectCreateInput) Read([]byte) (int, error) {
 
 func TestCreateHelp(t *testing.T) {
 	for _, op := range []string{"new", "add"} {
-		c := New(Options{Home: func() (string, error) {
+		c := New(Options{Connect: testConnect, Home: func() (string, error) {
 			t.Fatal("help must not load configuration")
 			return "", nil
 		}})

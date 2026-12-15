@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"tque/internal/model"
@@ -24,39 +23,6 @@ type storedDocument struct {
 	SchemaVersion int          `json:"schema_version"`
 	Revision      int64        `json:"revision"`
 	Tasks         []storedTask `json:"tasks"`
-}
-
-func encode(d model.Document) ([]byte, error) {
-	keys := map[int64]string{}
-	seen := map[string]bool{}
-	for _, t := range d.Tasks {
-		if t.InternalID == "" || seen[t.InternalID] {
-			return nil, fmt.Errorf("missing/duplicate internal ID for #%d", t.ID)
-		}
-		keys[t.ID] = t.InternalID
-		seen[t.InternalID] = true
-	}
-	out := storedDocument{SchemaVersion: model.SchemaVersion, Revision: d.Revision, Tasks: []storedTask{}}
-	for _, t := range d.Tasks {
-		s := storedTask{Task: t, Key: t.InternalID}
-		if t.ParentID != nil {
-			var ok bool
-			s.ParentKey, ok = keys[*t.ParentID]
-			if !ok {
-				return nil, fmt.Errorf("missing parent of #%d", t.ID)
-			}
-		}
-		for _, id := range t.DependsOn {
-			key, ok := keys[id]
-			if !ok {
-				return nil, fmt.Errorf("missing dependency of #%d", t.ID)
-			}
-			s.DependencyKeys = append(s.DependencyKeys, key)
-		}
-		sort.Strings(s.DependencyKeys)
-		out.Tasks = append(out.Tasks, s)
-	}
-	return json.MarshalIndent(out, "", "  ")
 }
 
 func decodeCurrent(data []byte) (model.Document, error) {

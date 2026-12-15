@@ -183,7 +183,10 @@ func (m *Model) rootPath(id int64) []string {
 // titleLine drops the data path before shortening the root's ancestors, so
 // the root title and ID stay visible.
 func (m *Model) titleLine() string {
-	storage := "保存先: " + safe(m.dir)
+	storage := "接続先: " + safe(m.dir)
+	if m.disconnected {
+		storage = "接続断  " + storage
+	}
 	if m.rootID == 0 {
 		return "tque  " + storage
 	}
@@ -417,7 +420,7 @@ func (m *Model) pageLines() []string {
 		if m.rootID != 0 {
 			s += fmt.Sprintf("起点\n%s (#%d)\n--root指定中は起点と子孫だけを表示。aは起点の子として追加\n\n", strings.Join(m.rootPath(m.rootID), " > "), m.rootID)
 		}
-		s += "保存先\n" + safe(m.dir) + "\n\n最新の通知\n" + safe(m.notice)
+		s += "接続先\n" + safe(m.dir) + "\n\n最新の通知\n" + safe(m.notice)
 	} else {
 		v, ok := m.views[m.selected]
 		if !ok {
@@ -441,7 +444,7 @@ func (m *Model) pageLines() []string {
 		} else {
 			s += noteText(v.Note) + "\n"
 		}
-		s += "\n最新の通知\n" + safe(m.notice) + "\n\n保存先\n" + safe(m.dir)
+		s += "\n最新の通知\n" + safe(m.notice) + "\n\n接続先\n" + safe(m.dir)
 	}
 	if len(m.doc.Warnings) != 0 {
 		s += "\n\nデータファイルの警告\n" + strings.Join(m.doc.Warnings, "\n")

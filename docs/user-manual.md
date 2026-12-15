@@ -2,9 +2,11 @@
 
 [English](user-manual.md) | [日本語](user-manual.ja.md)
 
-Applies to tque 0.9.2.
+Applies to tque 1.0.0.
 
-tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both interfaces use the same saved data. This manual is in English; it does not change the language of messages displayed by the application.
+tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both connect to a server (`tque-server`) running on one Windows PC and use the data it manages, so several PCs can share the same tasks. A single PC also runs the server locally. This manual is in English; it does not change the language of messages displayed by the application.
+
+Version 1.0.0 changes how data is stored. Data from 0.9 and earlier is not carried over automatically; follow [Importing data from earlier versions](#importing-data-from-earlier-versions).
 
 ## Contents
 
@@ -14,14 +16,14 @@ tque is a terminal task manager. Use commands through its CLI or operate a task 
 - [Using the TUI](#using-the-tui)
 - [Using the CLI](#using-the-cli)
 - [Hierarchy, dependencies, and progress](#hierarchy-dependencies-and-progress)
-- [Storage configuration](#storage-configuration)
+- [Server and connection setup](#server-and-connection-setup)
 - [Backup and recovery](#backup-and-recovery)
 - [Troubleshooting](#troubleshooting)
 - [Shell completion](#shell-completion)
 
 ## Starting tque
 
-Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
+Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server (`tque-server.exe`) runs on Windows only and ships only in the Windows installer; macOS and Linux clients connect to a Windows server PC. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
 
 After extracting a ZIP, open a terminal in the directory containing the executable.
 
@@ -48,6 +50,8 @@ tque new --help
 tque add --help
 ```
 
+The CLI and TUI connect to the server each time they start. If the server is not running, tque reports “cannot connect to the tque server” and exits with code 4. See [Server and connection setup](#server-and-connection-setup).
+
 No arguments, or `--tui`, opens the TUI. An interactive terminal is required. Do not combine `--tui` with a subcommand such as `ls`.
 
 ## Your first tasks
@@ -65,7 +69,7 @@ Each confirmed change is saved immediately. There is no separate save-on-exit ac
 
 ### In the CLI
 
-This example starts with an empty store. With existing data, use the actual IDs returned by creation.
+This example starts with an empty server. With existing data, use the actual IDs returned by creation.
 
 ```text
 tque new "Prepare a document" --due +7d
@@ -105,7 +109,7 @@ Top-level titles and branch guides are white. Child levels cycle through cyan, t
 
 The TUI and CLI `tque ls --tree` use `├─`, `└─`, and `│` to mark child tasks. One blank line separates a visible group of children from the next top-level task. Consecutive top-level tasks have no blank line between them. In the TUI, separators cannot be selected, and collapsing a parent's children also removes the separator after that group.
 
-The initial view is a tree of all tasks. The header shows the data location and search/filter information. The list occupies the center; selected-task information, the latest notification, and key hints appear below it. Press `?` to read the full data path and notification if they do not fit.
+The initial view is a tree of all tasks. The header shows the server and search/filter information. The list occupies the center; selected-task information, the latest notification, and key hints appear below it. Press `?` to read the full server address and notification if they do not fit.
 
 | Marker | Meaning |
 | --- | --- |
@@ -150,7 +154,7 @@ The layout is designed around 80 columns by 24 rows. Narrower or shorter termina
 | ? | Open help |
 | q / Ctrl+C | Quit |
 
-Use CLI `edit --parent` to change a parent within the same file and at the same depth. Moves across files or levels are rejected. On a completed task, `+` and `-` do not change progress; reopen it with Space first.
+Use CLI `edit --parent` to change a parent; descendants move with the task. On a completed task, `+` and `-` do not change progress; reopen it with Space first.
 
 ### Editing, details, and deletion
 
@@ -200,11 +204,13 @@ tque --root 12
 
 ### Concurrent use
 
-Changes made through the CLI or another TUI appear automatically. The TUI checks the data file every second. In the task list it applies changes at once and shows “外部の変更を反映しました” (external changes applied). While you are typing, confirming a deletion, or viewing details or help, it shows a notice and applies the changes when you return to the list. Changes are not applied automatically while saving or after an uncertain save result. Press `r` to reload immediately; `r` reloads tasks, not configuration.
+Changes made through the CLI or another TUI, including on other PCs, appear automatically. The TUI asks the server for changes every two seconds. In the task list it applies changes at once and shows “外部の変更を反映しました” (external changes applied). While you are typing, confirming a deletion, or viewing details or help, it shows a notice and applies the changes when you return to the list. Changes are not applied automatically while saving or after an uncertain save result. Press `r` to reload immediately; `r` reloads tasks, not configuration.
 
 During a save, Ctrl+C requests exit after success; other keys, including `q`, are ignored. On failure, the application stays open and displays a notification.
 
-If another process changed the data, the TUI reloads current data and preserves the draft for reconfirmation. Review the latest values before pressing Enter again, or cancel with Esc. If the edited task no longer exists, editing stops and the draft is retained in the notification.
+If the task you are editing changed, the TUI reloads current data and preserves the draft for reconfirmation. A conflict occurs only when the edited task was changed or deleted after it was shown; changes to other tasks do not conflict. A cascade delete also checks that the whole set to be deleted is unchanged. Review the latest values before pressing Enter again, or cancel with Esc. If the edited task no longer exists, editing stops and the draft is retained in the notification.
+
+When the server cannot be reached, the header shows “接続断” (disconnected) and editing and saving are refused; searching and moving still work. The TUI keeps polling, shows “再接続しました” (reconnected) when the connection returns, and displays the latest data.
 
 ## Using the CLI
 
@@ -221,21 +227,20 @@ If another process changed the data, the TUI reloads current data and preserves 
 | tque rm ID --cascade | Delete the task and all descendants |
 | tque ls | List incomplete tasks |
 | tque show ID | Show one task's attributes and note |
-| tque migrate-split | Migrate single-file storage during installation |
+| tque request REQUEST-ID | Check a request whose result was unknown |
+| tque export [FILE] | Write all tasks in the `ls --json` format |
+| tque import FOLDER | Import data from 0.9 and earlier into an empty server |
+| tque token show / tque token renew | Show or renew the token and fingerprint (server PC only) |
 
 CLI deletion has no interactive confirmation. Check `ls --all --tree` before deleting. A task with children requires `--cascade`. Dependencies from outside the deletion set prevent deletion even with `--cascade`.
 
 ### Task IDs
 
-Duplicate display IDs in split storage are automatically reassigned and saved when loading data, including list commands. The task with the lexicographically first internal ID keeps its number; others get numbers above the maximum loaded or reserved ID. Tasks, parent links, and dependency links are preserved. Changes are reported in TUI notices or CLI standard error, separately from JSON output.
-
-An update request that encounters this repair is refused to avoid applying it to the wrong task. Inspect the repaired numbers and repeat the intended operation.
-
-A new task gets the highest existing ID (including completed tasks) plus one, or 1 if there are no tasks.
+A new task gets the number after the highest number ever used. Deleted numbers are not reused, even when the highest-numbered task is deleted.
 
 Screen IDs, CLI arguments, and `ls --json` use display IDs. Stored tasks also have fixed internal IDs, used for parent and dependency references. There is no user command requiring internal IDs.
 
-Example: after deleting 3 from 1, 2, 3, the next new task gets 3.
+Example: after deleting 3 from 1, 2, 3, the next new task gets 4.
 
 ### Renumbering tasks
 
@@ -245,7 +250,7 @@ In the TUI, select a task and press `i`, enter the new number, then press `Enter
 
 Renumbering includes completed, filtered-out, and collapsed tasks. Moving a parent's number does not move its descendants as a block. Parent and dependency relationships continue to refer to the same tasks. If another operation changes numbers while you are editing, the TUI reports a conflict and cancels the edit. Check the current numbers before retrying. Subsequent CLI commands also interpret numbers as current display IDs.
 
-Storage uses `storage_format: 1` with task schema 6. Single-file schemas 2 through 6 remain readable, but updates require `tque migrate-split` during installation. The original is retained in `tasks.before-split.backup`. Older application versions cannot read split files. `ls --json` is a display-ID listing, not a complete storage backup.
+Other people working on other PCs are not told that numbers changed. Tell them if needed, and ask them to check the current list. `ls --json` and `export` list display IDs; use the server backups to preserve data.
 
 
 ### Add and edit options
@@ -272,7 +277,7 @@ tque edit 3 --dep none --start none --due none
 
 Omitted attributes remain unchanged during `edit`. Editing dependencies replaces the entire list rather than appending to it. The dependency example sets IDs 2, 4, and 5; they must exist.
 
-Use `none` to clear dependencies, start date, due date, or note with `edit` only. Parent changes must retain depth and file membership. When creating a task with `new` or `add`, omit unwanted optional attributes; `add` always requires `--parent`. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
+Use `none` to clear dependencies, start date, due date, or note with `edit` only. When creating a task with `new` or `add`, omit unwanted optional attributes; `add` always requires `--parent`. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
 
 Titles must contain 1–200 Unicode code points after trimming surrounding whitespace. Control characters, including tabs and newlines, are rejected. Quote titles that contain spaces.
 
@@ -343,7 +348,7 @@ tque ls --all --blocked
 
 Conditions combine with AND. `--due-today`, `--overdue`, and `--ready` still select only incomplete tasks when combined with `--all`. A tree includes ancestors of matching children, so a completed parent can appear without `--all`. Tree sorting applies within sibling groups.
 
-Do not combine `--tree` with `--json`, or `--ready` with `--blocked`. JSON is a flat array containing task attributes plus `effective_progress`, `blocked`, and `blocked_by` (IDs of incomplete dependencies). A task with a note also has `note`. `ls --json` includes only incomplete tasks by default. Use the actual storage document for a complete backup, not listing output.
+Do not combine `--tree` with `--json`, or `--ready` with `--blocked`. JSON is a flat array containing task attributes plus `effective_progress`, `blocked`, and `blocked_by` (IDs of incomplete dependencies). A task with a note also has `note`. `ls --json` includes only incomplete tasks by default. Use `tque export` to write every task. Its output cannot be read back; use the server backups to preserve data.
 
 ### Results and exit codes
 
@@ -352,17 +357,27 @@ Do not combine `--tree` with `--json`, or `--ready` with `--blocked`. JSON is a 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | Task, configuration, storage, or other operation error |
+| 1 | Task, configuration, server refusal, or other error |
 | 2 | Invalid command arguments or options |
-| 3 | Save result uncertain; reload and inspect |
+| 3 | Result unknown: the server may or may not have applied it. Do not retry; check the displayed request ID with `tque request` |
+| 4 | Cannot connect to the server. Nothing was sent, so it is safe to run the command again |
 
 Immediately after a command, inspect `$LASTEXITCODE` in PowerShell, `$?` in Bash/Zsh, or `$status` in Fish.
 
-If saving succeeds but lock cleanup fails, the CLI prints the saved result (including a newly assigned ID), reports `saved; unlock failed` on standard error, and exits with code 1. This does not mean the change was rolled back. Inspect the data before any retry; do not automatically repeat `new` or `add` on every nonzero exit.
+With exit code 3 the error shows a request ID. Check it with `tque request REQUEST-ID`:
+
+| State | Meaning |
+| --- | --- |
+| 処理中 (pending) | The server is working on it; check again shortly |
+| 成功 (succeeded) | Applied; do not run it again |
+| 失敗確定 (failed) | Not applied (no change); read the reported error |
+| 取消済み (cancelled) | It never reached the server, and that request ID will never run now; it is safe to repeat the operation |
+| 確認不能 (unverifiable) | The server database was restored from a backup since then; check the list |
+| 期限切れ (expired) | The result of a request older than seven days was deleted; check the list |
+
+Do not automatically repeat `new` or `add` on every nonzero exit; that can create duplicates.
 
 ## Hierarchy, dependencies, and progress
-
-Level-1 tasks share the common file. Each level-2 task and its descendants have a separate file. Dependencies must stay within a file; moves across depths or files are rejected.
 
 A parent/child relationship describes the breakdown of work. A dependency identifies another task to finish first. Making a task a child does not automatically make it depend on the parent.
 
@@ -381,72 +396,158 @@ The CLI rejects a numeric progress below 100 for a completed task. Use `undone I
 
 Reopening a completed task with `undone` or Space in the TUI resets its stored progress to 0% without changing its progress mode. A task without children displays 0%; an automatic parent recalculates from its children. Reopening only the parent does not change its children's progress. Running `undone` on an already incomplete task leaves its progress unchanged.
 
-## Storage configuration
+## Server and connection setup
+
+### Layout
+
+```text
+Client PC (Windows / macOS / Linux) ── TLS ──┐
+Client PC ──────────────────────────── TLS ──┤
+Server PC (Windows)                          ├─ tque-server ── SQLite (db_dir)
+  tque (CLI/TUI) ── 127.0.0.1 ───────────────┘
+```
+
+- There is one fixed server. `tque-server` on the server PC performs all reads and writes.
+- Data is stored in an SQLite database on the server PC's local disk, never in a synchronized folder such as Dropbox.
+- Other PCs cannot connect while nobody is signed in on the server PC (for example right after a restart) or after signing out.
+- Use the same tque version on every PC. The server refuses requests from a different version (`VersionMismatch`).
+
+### Preparing the server PC
+
+1. Run the Windows installer and select “Make this PC the tque server”. `tque-server` is registered to start at logon and starts after installation.
+2. A tque icon appears in the notification area. Right-click it to open the menu.
+
+| Menu item | Action |
+| --- | --- |
+| 状態 (status) | Shows the state (開始中 starting, 稼働中 running, 停止中 stopping, 停止済み stopped, 失敗 failed) and listening addresses |
+| 開始 (start) | Opens the database and starts listening |
+| 停止 (stop) | Stops accepting requests, waits for work in progress, then closes the database. The icon stays |
+| 今すぐバックアップ (back up now) | Creates a backup |
+| 終了 (quit) | Stops the server and removes the icon |
+
+Stopping waits up to 30 seconds. If work is still running, the state becomes 失敗 with “DBは開いたまま。置き換え不可” (database still open; do not replace it). It changes to 停止済み by itself when the work finishes.
+
+On the server PC, tque connects to the local server (`http://127.0.0.1:8765`) and reads the token automatically. No configuration is needed.
+
+The server uses these folders. Only the user running the server can read or write them.
+
+| Location | Contents |
+| --- | --- |
+| `%LOCALAPPDATA%\tque\server\` | `token` (shared token), `server.crt` and `server.key` (self-signed certificate and private key), `server-state.json` (database generation and highest used ID), `server.log` (log; moved to `server.log.1` above 1 MiB) |
+| `db_dir` (default `%LOCALAPPDATA%\tque\db\`) | `tque.db` (database), `backup\` (backups) |
+
+### Connecting from other PCs
+
+To accept connections from other PCs, enable the TLS listener on the server PC. Add `listen_tls` to the server PC's `~/.tque/config.json`, then stop and start the server from the tray.
+
+```json
+{
+  "listen_tls": "0.0.0.0:8766"
+}
+```
+
+Port 8766 is used when the port is omitted. Allow inbound connections to this port in Windows Firewall.
+
+Next, show the connection details on the server PC:
+
+```text
+tque token show
+```
+
+Copy the displayed `token` and `fingerprint` by hand into `~/.tque/config.json` on each client PC:
+
+```json
+{
+  "server": "office",
+  "servers": {
+    "office": {
+      "url": "https://desktop-pc:8766",
+      "token": "value shown by token show",
+      "fingerprint": "sha256:value shown by token show"
+    }
+  }
+}
+```
+
+- `server` names the entry in `servers` used by default. Without it, tque connects to the server on the same PC.
+- `url` uses the server PC's host name or IP address.
+- The client connects only when the server certificate matches `fingerprint`. TLS without `fingerprint`, and `http://` to another PC, are refused so that the token is never sent in clear text.
+- To use another server temporarily, pass `--server NAME` or set the `TQUE_SERVER` environment variable to a name in `servers` or a URL. For a URL, the token and fingerprint of the entry with the same `url` are used.
+
+### Renewing the token
+
+If the token leaks or a PC is lost, run this on the server PC:
+
+```text
+tque token renew
+```
+
+The old token stops working immediately. Put the new token into the configuration of every remaining client. The token is shared by all PCs, so a single PC cannot be revoked on its own.
+
+If you delete the certificate (`server.crt` and `server.key`), the server creates a new one at the next start. Update `fingerprint` on every client.
 
 ### Configuration file
 
-On all operating systems the configuration path is `~/.tque/config.json`. `~` denotes the user's home directory, typically `C:\Users\username` on Windows.
+On all operating systems the configuration path is `~/.tque/config.json`. `~` denotes the user's home directory, typically `C:\Users\username` on Windows. The application does not create the file; create the `.tque` directory and a UTF-8 `config.json`.
 
-The application does not create the configuration file. To choose a data location, create the `.tque` directory and a UTF-8 `config.json`. Inspect an existing file before editing it.
+| Key | Used by | Meaning |
+| --- | --- | --- |
+| `server` | Client | Default server name. Without it, the server on the same PC |
+| `servers` | Client | `url`, `token`, and `fingerprint` for each server |
+| `db_dir` | Server | Database and backup folder. Default `%LOCALAPPDATA%\tque\db\` |
+| `listen` | Server | Local listener. Default `127.0.0.1:8765`. Loopback addresses only |
+| `listen_tls` | Server | TLS listener for the LAN. Disabled by default |
+| `data_dir` | None | Data folder of 0.9 and earlier. Not used in 1.0.0; it may remain, but its value is still checked like other paths |
 
-```json
-{
-  "data_dir": "~/tque-data"
-}
+Comments, unknown or duplicate keys, `null`, and empty paths are rejected. Environment variables such as `%USERPROFILE%` and `$HOME` are not expanded. Paths starting with `~/` are relative to the home directory; other relative paths are relative to the configuration file. In JSON, write a backslash twice (`"D:\\tque-db"`) or use `/`. An invalid configuration stops with an error.
+
+Do not set `db_dir` to a synchronized folder such as Dropbox.
+
+After editing the configuration, restart tque on clients; on the server PC, stop and start the server from the tray. TUI `r` does not reload configuration.
+
+### Importing data from earlier versions
+
+Data from 0.9 and earlier (`tasks.json` and `tasks/`) is imported into an empty server with `tque import`. Any PC can run it.
+
+1. Quit the old tque on every PC.
+2. On each PC that ever changed the old data, start the old tque once and quit it, so it finishes any interrupted save recorded on that PC.
+3. Confirm that synchronization (for example Dropbox) has finished on every PC.
+4. Update every PC to 1.0.0 and prepare the server.
+5. Run:
+
+```text
+tque import "D:/Dropbox/tque"
 ```
 
-A Windows D-drive example:
+tque reports the number of tasks and the highest used ID. Internal IDs, display IDs, parents, dependencies, and every attribute are kept, and the server verifies the result. The old files are neither changed nor deleted.
 
-```json
-{
-  "data_dir": "D:/tque-data"
-}
-```
-
-Backslashes in JSON must be escaped, as in `"D:\\tque-data"`. Forward slashes avoid that escaping on Windows.
-
-| Setting | Meaning |
-| --- | --- |
-| No configuration file, or {} | Use ~/.tque |
-| "data_dir": "~/tque-data" | tque-data in the user's home directory |
-| "data_dir": "data" | ~/.tque/data, relative to the configuration file |
-| Absolute path | Use that location; the path must suit the operating system |
-
-`data_dir` is the only supported key. Comments, unknown or duplicate keys, `null`, and empty paths are invalid. Environment variables such as `%USERPROFILE%` and `$HOME` are not expanded. Invalid configuration causes an error instead of falling back to another directory.
-
-Nonempty paths are used without trimming whitespace. For example, on Unix, `" /data"` is a relative path containing a leading space, not `/data`. Check for accidental whitespace when copying a path. This preserves valid directory names containing spaces.
-
-Restart tque after editing configuration. TUI `r` does not reload it. There is no command-line option to relocate the configuration file.
-
-### Installing the split format
-
-Stop tque on every PC, finish Dropbox synchronization, and preserve the original data. Run `tque migrate-split` on one PC before normal use. The Windows installer also runs this command during installation. Old data remains readable, but updates require migration.
-
-The original `tasks.json` is retained in `tasks.before-split.backup`. Cross-file dependencies stop migration without removing them; resolve these using the previous application first. Do not mix old and new application versions after migration.
-
-### Moving existing data
-
-Stop all instances and resolve interrupted saves by reloading first. Back up and copy `tasks.json` and the complete `tasks/` directory together, including backups. Also preserve `tasks.before-split.backup` when present. Changing the configured path does not move files. Do not copy lock or temporary files. Verify the destination using `tque ls --all --tree`.
+- Only a server that has never been written to or imported into accepts an import (`AlreadyInitialized`). A server whose tasks were all deleted does not qualify.
+- Import is refused when split files are missing (`IncompleteData`), display IDs are duplicated (`DuplicateIDs`), this PC has an unfinished save record (`RecoveryPending`), or the files changed while being read (`DataChanged`). Repair the data with the old tque, then retry.
+- To import again, stop using every client, stop the server from the tray, delete `tque.db` in `db_dir`, start the server, and run `import` again.
+- An old tque left on any PC can still change the old files, which then disagree with the server. Update every PC at the same time.
 
 ## Backup and recovery
 
-| File | Purpose |
-| --- | --- |
-| `tasks.json` | Level-1 tasks, branch inventory, and highest display number |
-| `tasks/<internal-ID>.json` | A level-2 task and all descendants |
-| `<filename>.backup` | One previous generation of each changed file |
-| `tasks.before-split.backup` | Original single-file data retained during installation |
-| `lock` | OS lock for local processes |
+### Backups
 
-Unchanged files are not rewritten. Backups are not an edit history; periodically preserve the complete dataset separately. A remaining lock file is normal; reads also use this lock.
+The server writes a backup to `db_dir\backup\` when it starts, once a day while running, and when you choose 今すぐバックアップ in the tray. Files are named `tque-<UTC time>.db`. Each backup is integrity-checked before it is kept, and 20 generations are kept. Frequent stops and starts push out older generations, so how far back you can go is not guaranteed.
 
-Missing files produce warnings and allow partial operation. Progress then reflects only loaded children. Renumbering, deleting a level-1 task, and newly completing a level-1 task are refused while data is incomplete. Adding tasks also requires the common file. Reload when files return.
+Before upgrading the database format, the server also saves the old database as `pre-migrate-v<version>-<time>.db`. This file does not count toward the 20 generations.
 
-### Corrupt data
+Backups are on the same disk as the database. To survive a disk failure, copy the `backup` folder to another disk regularly. The token, certificate, private key, and configuration are not backed up.
 
-Corrupt files stop processing and are not automatically repaired. Stop all instances and preserve files and backups. Restoring one file alone can invalidate relationships or display numbers; verify the matching dataset when restoring.
+### Restoring a backup
 
-Interrupted saves resume on the next read from a local recovery record in the OS user cache. Do not move the dataset or delete the cache while a save is unresolved. Reload and inspect its result. Recovery records are not shared through Dropbox, and the application does not merge changes across PCs.
+1. Stop using every client.
+2. Choose 停止 in the tray and wait for 停止済み.
+3. Rename `tque.db` in `db_dir` (for example to `tque.db.old`) and keep it.
+4. Copy the backup to `tque.db`.
+5. Choose 開始 in the tray.
+
+- If `tque.db-journal` exists, do not replace the file yet. Start and stop the server once first.
+- Changes after the backup are lost. The server detects the replaced database and the TUI reloads everything. Requests from before the replacement are reported as 確認不能 (unverifiable) by `tque request`.
+- Deleted IDs are still not reused after a restore, because the highest used ID is also kept in `server-state.json`. If `server-state.json` is lost too (for example with the server PC), IDs may be reused.
+- A backup from an older version is upgraded when the server starts. The server does not start with a database from a newer version.
 
 ## Troubleshooting
 
@@ -454,27 +555,24 @@ Interrupted saves resume on the next read from a local recovery record in the OS
 | --- | --- |
 | Command not found | Use the executable's path; for example .\tque.exe in PowerShell |
 | TUI does not open | Use an interactive terminal. For pipes or redirection, use ls |
-| A task is missing | CLI: ls --all. TUI: Esc to clear search and f to return to all. Check the data location |
+| A task is missing | CLI: ls --all. TUI: Esc to clear search and f to return to all. Check the server you are connected to |
 | Parent progress does not change | Check manual mode and completion. Use -p auto to enable automatic calculation |
-| ConfigError | Check the reported configuration path, JSON, key, and data path |
+| ConfigError | Check the reported configuration path, JSON, keys, and paths |
 | InvalidInput | Check title, dates, progress range, start/due order, and the note's length, control characters, and encoding |
 | NotFound | Check IDs with ls --all |
 | CycleDetected | Check hierarchy or dependencies for cycles |
 | ReferencedTask | Inspect dependencies outside the deletion set; edit them appropriately before retrying |
-| MigrationRequired | Run `tque migrate-split` during installation |
-| CrossFileDependency | Keep dependencies within the same file |
-| HierarchyMove | Moving across levels or files is not supported |
-| IncompleteData | Wait for missing files and reload |
-| RevisionConflict | Review current data and explicitly reconfirm the retained draft |
-| LockTimeout | Retry after another instance finishes saving. Lock wait is approximately five seconds maximum |
-| CorruptData | Preserve the document and follow the recovery guidance |
+| Conflict | The task edited in the TUI was changed or deleted. Review current data and reconfirm the retained draft |
+| VersionMismatch | The server and client versions differ. Update every PC to the same version |
+| Unauthorized | Check `token` for the server. After a token renewal, set the new value |
+| AlreadyInitialized | `import` works only on an empty server. See how to import again |
+| IncompleteData / DuplicateIDs / RecoveryPending / DataChanged | The data given to `import` has a problem. Repair it with the old tque, wait for synchronization, then retry |
+| CorruptData | The data given to `import` is damaged. Check the old data |
 | UnsupportedSchema | Check application/data compatibility; do not manually change the schema number |
-| StorageFailure | Check the reported path, write permissions, free space, and other applications holding files open |
-| CommitUncertain / exit code 3 | The change may already be saved. Reload and inspect before retrying |
+| CommitUncertain / exit code 3 | The change may already be applied. Do not repeat it; check with `tque request REQUEST-ID` |
+| Exit code 4 | Cannot connect. Check the server state in the server PC's tray and the client configuration |
 
-If access is denied while saving (for example, a virus scanner or sync tool briefly holding a file open), tque retries automatically for about two seconds. `StorageFailure` or `CommitUncertain` is reported only if saving still fails.
-
-When the save result is uncertain, TUI updates are disabled. Press `r`, then inspect the list or details. Reloading does not automatically resend a draft. In the CLI use `ls --all` to check the result; take particular care not to duplicate an addition. If reloading also fails, preserve the error and storage files for diagnosis.
+When the result is unknown, TUI updates are disabled. Press `r`, then inspect the list or details. Reloading does not automatically resend a draft. In the CLI use `tque request` or `ls --all` to check the result; take particular care not to duplicate an addition.
 
 ## Shell completion
 

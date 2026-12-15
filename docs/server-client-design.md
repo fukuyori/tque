@@ -3,7 +3,7 @@
 作成日: 2026-12-15
 更新日: 2026-12-15（Codex再レビューを反映。第3版）
 
-状態: 会話で決定した設計方針を記録したもの。本書に基づくコード変更・動作検証は未実施。
+状態: 会話で決定した設計方針を記録したもの。2026-12-15、ブランチ `feature/server-client` で1.0.0として実装した。進捗は[実装計画](server-client-implementation-plan.md)§7、検証結果は[実装・検証記録](implementation-status.md)を参照。
 
 ## 1. 目的と位置付け
 
@@ -114,7 +114,14 @@ CREATE TABLE requests (
 | `VACUUM INTO` | 同梱SQLiteの `sqlite3RunVacuum` に出力先引数（`pOut`）があり、`INTO` を処理する。SQLite公式ページには追加された版の記載がない | v1.54.0 `lib/sqlite_windows.go:91320`、https://www.sqlite.org/lang_vacuum.html |
 | オンラインバックアップ | `backup.go` にバックアップAPIがある（`Backup.Step` 等）。今回は `VACUUM INTO` を採用しており、使わない | v1.54.0 `backup.go` |
 
-- 最新版 v1.64.0 の同梱SQLiteのバージョンと依存パッケージは**未確認**（手元にあるのはv1.54.0）。採用する版を `go get` で決めた時点で再確認する。
+- 採用版 v1.64.0 を `go get` で取得して確認した（2026-12-15、実装計画の段階0）。同梱SQLiteは 3.54.1。ライセンスファイルは `LICENSE`（BSD 3条項形式）、`LICENSE-SQLITE`（パブリックドメイン）、`LICENSE-SQLITE_VEC`、`LICENSE-3RD-PARTY.md`。`go.mod` は go 1.26.0、直接の依存は `golang.org/x/sys` v0.49.0・`modernc.org/libc` v1.80.1 など。`_pragma`・`_txlock` の処理は存続している。
+- 段階0の検証結果（`CGO_ENABLED=0`、Windows amd64、使い捨てテスト）:
+  - `_pragma=foreign_keys(1)`・`journal_mode(DELETE)` が接続に適用された。
+  - 外部キーは通常は文ごとに検査され、`PRAGMA defer_foreign_keys=ON` でコミット時の検査になった。未解決の参照はコミット時に失敗した。
+  - 負の仮番号を経由した番号の入れ替え（1と2）が成功した。直接の入れ替えは `UNIQUE` 違反になった。
+  - SAVEPOINTへ戻した後、同じトランザクションで失敗記録をコミットできた。
+  - `_txlock=immediate` で、2つ目の接続の `BEGIN` が1つ目のコミットまで待たされた（約0.33秒）。
+  - `VACUUM INTO` の複製に `FlushFileBuffers` を行い、`integrity_check` が `ok` になった。DBを閉じた後に `-journal`・`-wal` ファイルは残らなかった。
 - ジャーナル方式は rollback（SQLiteの従来方式。`journal_mode=DELETE`）とする（決定）。停止中のファイルはDB本体だけになり、復旧（§10.2）を本体の差し替えだけで行えるためである。書き込みはサーバー内で1件ずつ直列に行うため、読み取りの待ちは小さいと見込む（※推測。未計測）。
 - ライセンス表示は、既存の `scripts/collect-licenses.*` と `third-party-licenses/` の仕組みで同梱する。
 
@@ -389,13 +396,15 @@ API用の型とエラー形式（決定）:
 
 - サーバーは、使用前から自動で起動しておく。
 - 起動はログオン時とし、HKCUのRunキーにInno Setupの `[Registry]` で登録する。管理者権限は要求せず、現在のユーザー単位のインストールを継続する。
+- Runキーへの登録とインストール後の起動は、インストーラーの選択項目「このPCをtqueサーバーにする」を選んだPCだけで行う（決定、2026-12-15）。既定は未選択とし、クライアント用のPCで空のサーバーが起動しないようにする。選択は更新時に引き継ぎ、選択を外して更新した場合はRunキーから削除する。`tque-server.exe` 自体はすべてのPCに配置する。
+- `tque-server.exe` はWindowsインストーラーにだけ含め、ZIP配布（`scripts/package-zip.sh`）には含めない（決定、2026-12-15）。サーバーの停止・自動起動の登録・更新時の再起動をインストーラーで行うためである。ZIPはクライアント専用とする。
 - **制約**: サーバーPCで誰もサインインしていない間（再起動直後など）や、サインアウト後は、他のPCから使えない。
 - サーバーは、ウィンドウを表示しない別の実行ファイル（例: `tque-server.exe`、`-H windowsgui`）とする。ビルドスクリプト、署名対象、インストーラーに追加する。
 - サーバーはタスクトレイに常駐する。停止・開始はトレイからのみ行う。CLIからの停止・開始は作らない。
 - トレイは `fyne.io/systray` を使う。確認結果（2026-12-15、Web）:
   - ライセンスは Apache-2.0（https://pkg.go.dev/fyne.io/systray 、リポジトリの `LICENSE`）。
   - 最新版は v1.12.2（2026-06-09）。ただし pkg.go.dev の同じページに「This package is not in the latest version of its module」とも表示されており、最新版かどうかは確定できていない。
-  - READMEには「this package requires cgo」とある。ただし Windows用の `systray_windows.go`（`//go:build windows`）は `import "C"` を含まず、`golang.org/x/sys/windows` でWin32 APIを呼ぶ。cgoを使うのは macOS用の `systray_darwin.go` である。サーバーはWindowsだけで動くため、`CGO_ENABLED=0` でのビルドを想定する。実際にビルドできるかは**未確認**であり、実装の最初に確認する。
+  - READMEには「this package requires cgo」とある。ただし `import "C"` を含むのは macOS用の `systray_darwin.go` だけである（v1.12.2をモジュールキャッシュで確認）。段階0で、`CGO_ENABLED=0`・`-H windowsgui` で Windows amd64・arm64 のビルドに成功し、amd64版が起動・終了（終了コード0）することを確認した。トレイの表示とメニュー操作の目視確認は未実施。
   - 直接の依存は `github.com/godbus/dbus/v5`（Linux用）と `golang.org/x/sys`（master の `go.mod`）。
   - Windowsのアイコンは `.ico` 形式で渡す。右クリック（`WM_RBUTTONUP`）でメニューを表示する処理がある。
   - 前身は `getlantern/systray` のフォーク。
@@ -546,7 +555,7 @@ DBスキーマの移行（決定）:
 
 ## 13. 現在の実装との差
 
-本書の内容は未実装である。設計の根拠として確認した現在の実装は次のとおり。
+設計時（0.9.2）の実装と、本書での扱いの対応を記録として残す。行番号は設計時のもので、1.0.0の実装では変わっている（`Service.Execute`・`internal/storage` の書き込み経路は削除した）。
 
 | 箇所 | 現在の動作 | 本書での扱い |
 | --- | --- | --- |
@@ -574,9 +583,11 @@ DBスキーマの移行（決定）:
 
 | 項目 | 現状 |
 | --- | --- |
-| 採用版での再確認 | `modernc.org/sqlite` v1.64.0 の同梱SQLiteと依存、`fyne.io/systray` の `CGO_ENABLED=0` でのWindowsビルド。実装の最初に確認する（§3.2・§9） |
+| トレイの目視確認 | トレイの表示とメニュー操作（§9）。段階8で確認する |
 
-## 15. 検証項目（未実施）
+## 15. 検証項目
+
+自動テストとスモークテストで確認した範囲は[実装・検証記録](implementation-status.md)の1.0.0の節に記録した。次の各項目とテストの対応づけは未整理である。
 
 - 同じ `version` による同時更新で、片方だけが成功する。
 - 照合した `internal_id` と表示番号の操作対象が異なる要求を拒否する。

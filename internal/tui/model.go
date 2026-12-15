@@ -7,16 +7,28 @@ import (
 	"fmt"
 	"github.com/charmbracelet/x/term"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"tque/internal/api"
 	"tque/internal/engine"
 	"tque/internal/model"
 )
 
+// Service is the server connection the TUI uses (backend.Service).
+type Service interface {
+	Read(ctx context.Context) (model.Document, error)
+	// Execute applies r; check is what the user saw (§4.2), nil for adds.
+	Execute(ctx context.Context, check *api.Check, r engine.Request) (engine.Result, error)
+	Status(ctx context.Context) (api.Status, error)
+	Now() time.Time
+}
+
+// pollInterval is how often the server status is checked (§7).
+const pollInterval = 2 * time.Second
+
 type Model struct {
-	service                        engine.Service
+	service                        Service
 	ctx                            context.Context
 	dir                            string
 	doc                            model.Document
@@ -52,54 +64,23 @@ type Model struct {
 	pick         []int64
 	pickIndex    int
 	pickValue    string
-	// External changes are detected from common/branch file timestamps and
-	// sizes; pending holds a changed document until the list is shown again.
-	stamp    fileStamp
+	// External changes are detected by polling the server status (§7);
+	// pending holds a changed document until the list is shown again.
+	lastPoll time.Time
 	watching bool
 	pending  *model.Document
 	watchErr string
+	// disconnected is set while the server cannot be reached; new edits and
+	// saves are refused and drafts are kept (§7).
+	disconnected bool
 	// noteFile is the temporary file open in the external editor, or holding a
 	// note that is being saved; noteBefore is the note when editing started.
 	noteFile, noteBefore string
 }
-type fileStamp struct {
-	mod   time.Time
-	size  int64
-	ok    bool
-	files string
-}
-
-func (a fileStamp) same(b fileStamp) bool {
-	return a.ok == b.ok && a.size == b.size && a.mod.Equal(b.mod) && a.files == b.files
-}
-func statStamp(dir string) fileStamp {
-	var files strings.Builder
-	entries, err := os.ReadDir(filepath.Join(dir, "tasks"))
-	if err != nil && !os.IsNotExist(err) {
-		fmt.Fprintf(&files, "error:%v", err)
-	}
-	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		st, err := entry.Info()
-		if err != nil {
-			fmt.Fprintf(&files, "%s:error:%v;", entry.Name(), err)
-			continue
-		}
-		fmt.Fprintf(&files, "%s:%d:%d;", entry.Name(), st.ModTime().UnixNano(), st.Size())
-	}
-	st, e := os.Stat(filepath.Join(dir, "tasks.json"))
-	if e != nil {
-		return fileStamp{files: files.String()}
-	}
-	return fileStamp{mod: st.ModTime(), size: st.Size(), ok: true, files: files.String()}
-}
-
 type watchMsg struct {
-	doc   model.Document
-	err   error
-	stamp fileStamp
+	doc  model.Document
+	err  error
+	same bool
 }
 type resultMsg struct {
 	result    engine.Result
@@ -113,19 +94,18 @@ type readMsg struct {
 }
 type dayMsg time.Time
 
-func Run(ctx context.Context, s engine.Service, dir, root string, collapseDone bool) error {
+// Run starts the TUI. location is the server shown in the title line. If the
+// server cannot be reached at start, Run returns the error (§7).
+func Run(ctx context.Context, s Service, location, root string, collapseDone bool) error {
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return model.Err("InvalidInput", "TUI requires an interactive terminal")
 	}
-	// Stamp before reading so a change during the read is still detected.
-	stamp := statStamp(dir)
-	d, e := s.Repo.Read(ctx)
+	d, e := s.Read(ctx)
 	if e != nil {
 		return e
 	}
-	m := New(s, dir, d)
+	m := New(s, location, d)
 	m.ctx = ctx
-	m.stamp = stamp
 	m.collapseDone = collapseDone
 	if root != "" {
 		if e := m.chooseRoot(root); e != nil {
@@ -194,10 +174,10 @@ func (m *Model) setRoot(t model.Task) {
 	m.mode = "list"
 	m.refresh()
 }
-func New(s engine.Service, dir string, d model.Document) *Model {
-	m := &Model{service: s, ctx: context.Background(), dir: dir, doc: d, width: 80, height: 24, collapsed: map[int64]bool{}, sort: "id", mode: "list", noColor: os.Getenv("NO_COLOR") != ""}
+func New(s Service, location string, d model.Document) *Model {
+	m := &Model{service: s, ctx: context.Background(), dir: location, doc: d, width: 80, height: 24, collapsed: map[int64]bool{}, sort: "id", mode: "list", noColor: os.Getenv("NO_COLOR") != ""}
 	m.today = m.now().Format(time.DateOnly)
-	m.stamp = statStamp(dir)
+	m.lastPoll = time.Now()
 	// Start with every parent collapsed; tasks that become parents later stay expanded.
 	for _, t := range d.Tasks {
 		if t.ParentID != nil {
@@ -210,12 +190,7 @@ func New(s engine.Service, dir string, d model.Document) *Model {
 	}
 	return m
 }
-func (m *Model) now() time.Time {
-	if m.service.Now != nil {
-		return m.service.Now()
-	}
-	return time.Now()
-}
+func (m *Model) now() time.Time { return m.service.Now() }
 func tick() tea.Cmd             { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return dayMsg(t) }) }
 func (m *Model) Init() tea.Cmd  { return tick() }
 func (m *Model) filtered() bool { return m.search != "" || m.filter != 0 }
@@ -375,6 +350,10 @@ func (m *Model) warn(text string) {
 }
 func (m *Model) warning() bool { return m.warned != "" && strings.HasPrefix(m.notice, m.warned) }
 func (m *Model) begin(mode, value string) {
+	if m.disconnected && mode != "search" && mode != "goto" {
+		m.warn("接続断のため編集できません。再接続を待っています")
+		return
+	}
 	m.mode = mode
 	m.input.set(value)
 	m.draftID = m.selected
@@ -385,20 +364,24 @@ func (m *Model) save(r engine.Request) tea.Cmd {
 		m.warn("保存結果が不明です。rで再読込し内容を確認してください")
 		return nil
 	}
+	if m.disconnected {
+		m.warn("接続断のため保存できません。入力案を保持しています")
+		return nil
+	}
 	m.busy = true
 	if !m.editing() && m.mode != "delete" {
 		m.draftID = r.ID
 	}
 	m.notice = "保存中..."
-	rev := m.revision
+	check := m.check(r)
 	s := m.service
 	ctx := m.ctx
 	return func() tea.Msg {
-		res, e := s.Execute(ctx, &rev, r)
+		res, e := s.Execute(ctx, check, r)
 		msg := resultMsg{result: res, err: e}
 		var typed *model.Error
-		if errors.As(e, &typed) && typed.Kind == "RevisionConflict" {
-			d, re := s.Repo.Read(ctx)
+		if errors.As(e, &typed) && typed.Kind == "Conflict" {
+			d, re := s.Read(ctx)
 			msg.reloadErr = re
 			if re == nil {
 				msg.latest = &d
@@ -407,45 +390,86 @@ func (m *Model) save(r engine.Request) tea.Cmd {
 		return msg
 	}
 }
-func (m *Model) read() tea.Cmd {
-	m.busy = true
-	return func() tea.Msg { d, e := m.service.Repo.Read(m.ctx); return readMsg{d, e} }
+
+// check describes what the user saw of the target (§4.2): its identity and
+// version, and for a cascade delete the whole set that will be removed,
+// hidden descendants included. Adds are not checked.
+func (m *Model) check(r engine.Request) *api.Check {
+	if r.Op == "add" {
+		return nil
+	}
+	c := &api.Check{DBEpoch: m.doc.Epoch, Target: api.Expect{ID: r.ID}}
+	byID := map[int64]model.Task{}
+	for _, t := range m.doc.Tasks {
+		byID[t.ID] = t
+	}
+	if t, ok := byID[r.ID]; ok {
+		c.Target = api.Expect{ID: t.ID, InternalID: t.InternalID, Version: t.Version}
+	}
+	if r.Op == "rm" && r.Cascade {
+		ids, _ := engine.Removal(m.doc, r.ID, true)
+		for _, id := range ids {
+			t := byID[id]
+			c.Removal = append(c.Removal, api.Expect{ID: t.ID, InternalID: t.InternalID, Version: t.Version})
+		}
+	}
+	return c
 }
 
-// watch checks common/branch files without the lock and reads after a change.
-// Unlike r it does not block keys. Saving and uncertain states are left to
-// the save result and the explicit reload.
+func (m *Model) read() tea.Cmd {
+	m.busy = true
+	return func() tea.Msg { d, e := m.service.Read(m.ctx); return readMsg{d, e} }
+}
+
+// watch polls the server status every pollInterval and reads all tasks when
+// the revision or DB epoch changed (§7). Unlike r it does not block keys.
+// Saving and uncertain states are left to the save result and the reload.
 func (m *Model) watch() tea.Cmd {
-	if m.watching || m.busy || m.uncertain {
+	if m.watching || m.busy || m.uncertain || time.Since(m.lastPoll) < pollInterval {
 		return nil
 	}
-	stamp := statStamp(m.dir)
-	if stamp.same(m.stamp) {
-		return nil
-	}
+	m.lastPoll = time.Now()
 	m.watching = true
 	s, ctx := m.service, m.ctx
+	epoch, rev := m.doc.Epoch, m.doc.Revision
 	return func() tea.Msg {
-		d, e := s.Repo.Read(ctx)
-		return watchMsg{doc: d, err: e, stamp: stamp}
+		st, e := s.Status(ctx)
+		if e != nil {
+			return watchMsg{err: e}
+		}
+		if st.DBEpoch == epoch && st.Revision == rev {
+			return watchMsg{same: true}
+		}
+		d, e := s.Read(ctx)
+		return watchMsg{doc: d, err: e}
 	}
 }
+
+// newer reports whether d is a later state than the current document.
+func (m *Model) newer(d model.Document) bool {
+	return d.Epoch != m.doc.Epoch || d.Revision > m.doc.Revision
+}
+
 func (m *Model) watched(msg watchMsg) {
 	m.watching = false
 	if msg.err != nil {
-		// Keep the current view and retry on the next tick, reporting once.
+		// Keep the current view and drafts, refuse edits, and retry.
+		m.disconnected = true
 		if text := msg.err.Error(); text != m.watchErr {
 			m.watchErr = text
-			m.warn("外部の変更を読み込めません: " + text)
+			m.warn("接続断: " + text)
 		}
 		return
 	}
 	m.watchErr = ""
-	if m.busy || m.uncertain {
-		return // Check again later; the stamp is left unchanged.
+	if m.disconnected {
+		m.disconnected = false
+		m.notice = "再接続しました"
 	}
-	m.stamp = msg.stamp
-	if msg.doc.Revision == m.doc.Revision || (!msg.doc.Split && msg.doc.Revision < m.doc.Revision) {
+	if msg.same || m.busy || m.uncertain {
+		return
+	}
+	if !m.newer(msg.doc) {
 		return // Our own save, or nothing new.
 	}
 	if m.mode == "list" {
@@ -470,7 +494,7 @@ func (m *Model) applyExternal(d model.Document) {
 // afterUpdate applies a deferred external change once the list is shown.
 func (m *Model) afterUpdate() {
 	if p := m.pending; p != nil && m.mode == "list" && !m.busy && !m.uncertain {
-		if p.Revision != m.doc.Revision && (p.Split || p.Revision > m.doc.Revision) {
+		if m.newer(*p) {
 			m.applyExternal(*p)
 		} else {
 			m.pending = nil
@@ -551,7 +575,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.notice += " / 再読込失敗: " + msg.reloadErr.Error()
 				m.uncertain = true
 			}
-			if msg.result.Changed {
+			if msg.result.Changed && msg.result.Document.Tasks != nil {
 				m.acceptDocument(msg.result.Document)
 				m.refresh()
 				m.mode = "list"
@@ -994,8 +1018,7 @@ func (m *Model) request() (engine.Request, error) {
 // acceptDocument preserves task identity across external or local renumbering.
 // A removed task must not silently select a different task reusing its number.
 func (m *Model) acceptDocument(next model.Document) bool {
-	// A fresh read or save supersedes any previously deferred snapshot. Split
-	// revisions are identities, so their numeric order cannot reject stale ones.
+	// A fresh read or save supersedes any previously deferred snapshot.
 	m.pending = nil
 	oldKeys := map[int64]string{}
 	newIDs := map[string]int64{}

@@ -38,7 +38,7 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 ./.work/build/tque-$(go env GOOS)-$(go env GOARCH)
 ```
 
-The toolchain specified in `go.mod` is Go 1.27.3. Building may download that toolchain and dependencies. Running the application does not require Go, PowerShell, or an external database.
+The toolchain specified in `go.mod` is Go 1.27.3. Building may download that toolchain and dependencies. Running the application does not require Go, PowerShell, or an external database. A Windows build also produces the server, `tque-server-windows-ARCH.exe`, with the version from `VERSION` embedded.
 
 The examples below assume the executable is named `tque` and is on PATH. Otherwise, replace `tque` with its path, such as `.\tque.exe` in PowerShell.
 
@@ -70,20 +70,19 @@ tque rm 1 --cascade
 
 Replace example IDs with the IDs returned when you create tasks.
 
-Use `tque renumber 8 6` (or `i` in the TUI) to change globally unique display numbers. Level-1 tasks are stored in `tasks.json`; each level-2 task and its descendants are stored in `tasks/<internal-ID>.json`. During installation, run `tque migrate-split` to migrate old data, retaining the original in `tasks.before-split.backup`. Dependencies across files and moves across levels or files are rejected.
+Use `tque renumber 8 6` (or `i` in the TUI) to change display numbers. Deleted numbers are never reused. Data from 0.9 and earlier is imported with `tque import FOLDER` (see the manual).
 
 - `ls` shows incomplete tasks by default; `--all` includes completed tasks. `--due-today` includes overdue tasks.
 - `--dep 2,3 --dep 4` accepts multiple dependencies. Editing replaces the entire dependency list.
-- Use `none` with `edit --dep`, `--start`, `--due`, or `--note` to clear an attribute. Parent changes must retain the task's depth and file.
+- Use `none` with `edit --dep`, `--start`, `--due`, or `--note` to clear an attribute.
 - A note is multi-line text of up to 10,000 code points. `--note-file` reads a UTF-8 file, or standard input when given `-`. Tasks with a note are marked `[note]`; `show ID` prints the whole note.
 - `--tree --json` and `--ready --blocked` are invalid combinations.
 - Progress of 100% does not automatically complete a task. Completing a parent does not complete its children; a parent can be completed only when all of its descendants are completed.
 - Automatic progress averages the displayed progress of immediate children. `[manual]` indicates a fixed manual value.
 - Incomplete dependencies produce a warning; they do not prevent editing or completion. Tasks referenced by dependencies outside the deletion set cannot be deleted.
 - `rm ID` deletes without a confirmation prompt. `rm ID --cascade` also deletes all descendants. There is no undo.
-- Exit codes: 0 success, 1 task/configuration/storage error, 2 usage error, 3 uncertain save result. For code 3, reload and inspect the result before retrying a change.
-
-A confirmed save followed by a lock cleanup error prints the saved result and `saved; unlock failed`, then exits with code 1. Inspect the data before retrying; do not automatically repeat an addition.
+- Exit codes: 0 success, 1 task/configuration/server error, 2 usage error, 3 result unknown, 4 cannot connect (nothing sent; safe to retry). For code 3, do not repeat the change; check the displayed request ID with `tque request REQUEST-ID`.
+- `tque export [FILE]` writes every task in the `ls --json` format. `tque token show` / `tque token renew` show or renew the connection token on the server PC.
 
 ## TUI
 
@@ -108,8 +107,8 @@ Run `tque` without arguments, or use `tque --tui`, in an interactive terminal.
 | f | Cycle all → incomplete → due through today → overdue → ready |
 | c | Toggle completed tasks (all ↔ incomplete; other filters switch to all) |
 | o | Cycle ID/due-date/name sort |
-| r | Reload task data |
-| ? | Show help, including the full data path and latest notification |
+| r | Reload tasks from the server |
+| ? | Show help, including the full server address and latest notification |
 | q / Ctrl+C | Quit; q is ordinary text in an input field |
 
 Enter saves an attribute; Esc cancels. Empty date or dependency input clears it. The note editor is taken from the `EDITOR` environment variable; without it, `notepad` is used on Windows and `vi` elsewhere. Full details show the whole note. In search input, Enter keeps the query and Esc restores the previous query. Esc in the task list clears only the search, keeping the filter.
@@ -122,23 +121,19 @@ The TUI starts with every parent collapsed, showing only top-level tasks. Expand
 
 Filtered trees retain ancestors as `[context]`; they are excluded from the match count. `!dep` means an incomplete dependency; `!` after a due date marks an overdue incomplete task.
 
-Each change is saved individually. Update keys pressed during a save are ignored. During a save, only Ctrl+C requests exit after success; q is ignored. Conflicts reload the latest data and retain the draft for explicit reconfirmation.
+Each change is saved individually. Update keys pressed during a save are ignored. During a save, only Ctrl+C requests exit after success; q is ignored. If the edited task was changed elsewhere, the TUI reloads the latest data and retains the draft for explicit reconfirmation. Changes from other PCs appear within about two seconds. When the server is unreachable the header shows “接続断” (disconnected) and editing is disabled until it reconnects.
 
-## Storage
+## Server
 
-On all three operating systems, configuration is read from `~/.tque/config.json`, and the default data directory is `~/.tque`. The application does not create a configuration file automatically.
+tque 1.0.0 keeps tasks in an SQLite database managed by `tque-server` on one Windows PC. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
 
-```json
-{
-  "data_dir": "~/tque-data"
-}
-```
+- On the server PC, select “Make this PC the tque server” in the Windows installer. The server starts at logon and lives in the notification area (start, stop, back up now, quit). Clients on that PC need no configuration.
+- To accept other PCs, set `listen_tls` (default port 8766) on the server PC, run `tque token show`, and copy the token and certificate fingerprint into each client's `~/.tque/config.json` under `servers`. Clients verify the pinned fingerprint and never send the token over plain HTTP to another PC.
+- The server backs up the database at start, daily, and on demand, keeping 20 generations. Restoring is a manual file replacement while the server is stopped.
+- Every PC must run the same tque version.
+- Data from 0.9 and earlier is not migrated automatically; import it once with `tque import FOLDER`.
 
-A Windows absolute path can be written as `"D:/tque-data"`. Relative paths are resolved against the configuration directory. Environment variables are not expanded. Invalid configuration stops the operation instead of silently selecting another location. Restart after changing configuration.
-
-The data directory contains the common `tasks.json`, branch files in `tasks/`, and the OS locking file `lock`. Changed files retain one previous generation as `<filename>.backup`. Missing files allow partial operation; corrupt files stop processing. Dropbox handles PC-to-PC synchronization and file conflicts; the application does not merge them.
-
-Changing `data_dir` does not move data automatically. Stop all instances before migrating or restoring data. Preserve the common file and the complete `tasks/` directory together. See the [manual](docs/user-manual.md#storage-configuration) for migration and recovery guidance.
+See the [manual](docs/user-manual.md#server-and-connection-setup) for configuration, import, backup, and recovery.
 
 ## GitHub Actions ZIP builds
 
@@ -147,23 +142,23 @@ The `test-and-package` workflow runs on branch pushes, `v*` tag pushes, pull req
 ZIP names use the version in `VERSION`:
 
 ```text
-tque-0.9.2-windows-amd64.zip
-tque-0.9.2-windows-arm64.zip
-tque-0.9.2-darwin-amd64.zip
-tque-0.9.2-darwin-arm64.zip
-tque-0.9.2-linux-amd64.zip
-tque-0.9.2-linux-arm64.zip
+tque-1.0.0-windows-amd64.zip
+tque-1.0.0-windows-arm64.zip
+tque-1.0.0-darwin-amd64.zip
+tque-1.0.0-darwin-arm64.zip
+tque-1.0.0-linux-amd64.zip
+tque-1.0.0-linux-arm64.zip
 ```
 
-`darwin` means macOS. Each ZIP contains a directory with the same base name, containing `tque.exe` on Windows or `tque` on macOS/Linux, both README languages, CHANGELOG, the complete docs directory (both manuals, design/review records, verification notes, checklists, and configuration examples), the application license, and dependency licenses. Unix executables are archived with execute permissions.
+`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque.exe` on Windows or `tque` on macOS/Linux (the server `tque-server.exe` ships only in the Windows installer), both README languages, CHANGELOG, the complete docs directory (both manuals, design/review records, verification notes, checklists, and configuration examples), the application license, and dependency licenses. Unix executables are archived with execute permissions.
 
 In GitHub, open **Actions → test-and-package → a successful run → Artifacts**, then download the desired target. Each artifact includes the ZIP and its `.zip.sha256` checksum. The artifact download is a wrapper archive containing the named ZIP; extract that ZIP as well. Builds use the runner's temporary directory rather than placing bare executables in the repository's `dist` directory. A version-tag push also publishes a GitHub Release as described below. The workflow does not create tags or signed installers.
 
 ### Publish a version-tag release
 
-Push a tag named exactly as the contents of `VERSION`, such as `0.9.2`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
+Push a tag named exactly as the contents of `VERSION`, such as `1.0.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
 
-After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 0.9.2` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
+After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 1.0.0` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
 
 Only a **tag push** publishes a release. Branch pushes, pull requests, and manual workflow dispatch only build artifacts. The release job alone receives `contents: write` through the built-in `GITHUB_TOKEN`; no personal access token is needed. An existing release is not overwritten on reruns. If uploading fails, inspect the existing release/draft and assets before retrying. Tag creation and pushing remain explicit maintainer actions. See [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
 
@@ -205,13 +200,13 @@ Distribution includes the project's [LICENSE](LICENSE), with `Copyright (c) 2026
 
 The [third-party module list](third-party-licenses/MODULES.txt) identifies the collected dependency versions. Original copyright notices and license texts are retained in the corresponding subdirectories. Package scripts collect these files again from the full module graph, including test/tool dependencies and licenses in subdirectories; this is broader than the modules linked into a particular executable.
 
-On Windows, `scripts/build-installer.ps1` uses Inno Setup. With `-Sign`, it signs the executable, installer, and uninstaller. Set `CODESIGN_CERT` to the certificate subject name in your certificate store, matching wtmux's `signtool /n` convention. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`, also matching wtmux.
+On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer contains `tque.exe` and `tque-server.exe`. With `-Sign`, it signs both executables, the installer, and the uninstaller. Set `CODESIGN_CERT` to the certificate subject name in your certificate store, matching wtmux's `signtool /n` convention. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`, also matching wtmux.
 
 ```powershell
 ./scripts/build-installer.ps1 -Sign
 ```
 
-To select by a 40-digit SHA1 thumbprint instead, set `CODESIGN_CERT` to that thumbprint and add `-CertificateSelector Thumbprint`. The default selector is `SubjectName`; certificate files/PFX are not supported. Override SDK discovery or the timestamp service with `-SignToolPath` / `-TimestampUrl`. The default certificate store is CurrentUser; use `-MachineCertificateStore` for LocalMachine. Argument handling has been checked on PowerShell 5.1 and 7. Configuration and task data are retained on uninstall. See [Microsoft's SignTool options](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) for `/n` and `/sha1` selection.
+To select by a 40-digit SHA1 thumbprint instead, set `CODESIGN_CERT` to that thumbprint and add `-CertificateSelector Thumbprint`. The default selector is `SubjectName`; certificate files/PFX are not supported. Override SDK discovery or the timestamp service with `-SignToolPath` / `-TimestampUrl`. The default certificate store is CurrentUser; use `-MachineCertificateStore` for LocalMachine. Argument handling has been checked on PowerShell 5.1 and 7. Configuration, the server folder, and the database are retained on uninstall. See [Microsoft's SignTool options](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) for `/n` and `/sha1` selection.
 
 For macOS/Linux tar.gz packaging, use `bash scripts/package-release.sh OS ARCH`. It includes licenses and creates a SHA256 checksum. macOS signing and notarization require separate work.
 

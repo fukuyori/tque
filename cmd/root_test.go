@@ -9,12 +9,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"tque/internal/backend"
 	"tque/internal/engine"
 	"tque/internal/model"
 )
 
 func run(home string, args ...string) (string, error) {
-	c := New(Options{Version: "test", Home: func() (string, error) { return home, nil }, Now: func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) }})
+	c := New(Options{Version: "test", Connect: testConnect, Home: func() (string, error) { return home, nil }, Now: func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) }})
 	b := &bytes.Buffer{}
 	c.SetOut(b)
 	c.SetErr(b)
@@ -77,7 +78,8 @@ func TestCommands(t *testing.T) {
 	if _, e := run(h, "rm", "1", "--cascade"); e != nil {
 		t.Fatal(e)
 	}
-	if out, e := run(h, "new", "after"); e != nil || !strings.Contains(out, "#1") {
+	// Deleted numbers are never reused (§4.5).
+	if out, e := run(h, "new", "after"); e != nil || !strings.Contains(out, "#3") {
 		t.Fatal(out, e)
 	}
 }
@@ -188,7 +190,7 @@ func TestRootOption(t *testing.T) {
 		t.Fatal(out, e)
 	}
 	// Several matches: candidates go to the error, nothing to stdout.
-	c := New(Options{Version: "test", Home: func() (string, error) { return h, nil }})
+	c := New(Options{Version: "test", Connect: testConnect, Home: func() (string, error) { return h, nil }})
 	stdout := &bytes.Buffer{}
 	c.SetOut(stdout)
 	c.SetArgs([]string{"ls", "--root", "DESIGN"})
@@ -212,7 +214,7 @@ func TestRootOption(t *testing.T) {
 		collapse bool
 	}{{[]string{"--root", "  Blog "}, false}, {[]string{"--tui", "--root", "Blog"}, false}, {[]string{"--root", "Blog", "--collapse-done"}, true}, {[]string{"--collapse-done", "--tui", "--root", "Blog"}, true}, {[]string{"-r", "  Blog "}, false}, {[]string{"-r", "Blog", "-c"}, true}, {[]string{"--root", "Blog", "-c"}, true}, {[]string{"-r", "Blog", "--collapse-done"}, true}, {[]string{"-c", "--tui", "-r", "Blog"}, true}} {
 		got, gotCollapse = "", !tc.collapse
-		c = New(Options{Version: "test", Home: func() (string, error) { return h, nil }, RunTUI: func(_ context.Context, _ engine.Service, _ string, root string, collapseDone bool) error {
+		c = New(Options{Version: "test", Connect: testConnect, Home: func() (string, error) { return h, nil }, RunTUI: func(_ context.Context, _ backend.Service, _ string, root string, collapseDone bool) error {
 			got, gotCollapse = root, collapseDone
 			return nil
 		}})

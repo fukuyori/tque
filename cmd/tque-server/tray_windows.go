@@ -1,0 +1,140 @@
+//go:build windows
+
+package main
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+
+	"fyne.io/systray"
+
+	"tque/internal/server"
+)
+
+type tray struct {
+	ctl *server.Controller
+	log *logFile
+
+	once                              sync.Once
+	status, start, stop, backup, exit *systray.MenuItem
+	mu                                sync.Mutex
+	ready_                            bool
+	note                              string
+}
+
+func (t *tray) ready() {
+	systray.SetIcon(icon())
+	systray.SetTooltip("tque server")
+	t.status = systray.AddMenuItem("状態: 停止済み", "現在の状態と待受アドレス")
+	t.status.Disable()
+	systray.AddSeparator()
+	t.start = systray.AddMenuItem("開始", "DBを開き、待受を開始します")
+	t.stop = systray.AddMenuItem("停止", "受付を止め、処理の完了を待ってDBを閉じます")
+	t.backup = systray.AddMenuItem("今すぐバックアップ", "DBのバックアップを作成します")
+	systray.AddSeparator()
+	t.exit = systray.AddMenuItem("終了", "停止してトレイから消えます")
+	t.mu.Lock()
+	t.ready_ = true
+	t.mu.Unlock()
+	t.refresh()
+	go t.loop()
+	go t.run("start", func() error { return t.ctl.Start() })
+}
+
+func (t *tray) loop() {
+	for {
+		select {
+		case <-t.start.ClickedCh:
+			go t.run("start", func() error { return t.ctl.Start() })
+		case <-t.stop.ClickedCh:
+			go t.run("stop", func() error { _, err := t.ctl.Stop(); return err })
+		case <-t.backup.ClickedCh:
+			go t.run("backup", func() error {
+				p, err := t.ctl.Backup()
+				if err == nil {
+					t.log.Printf("backup %s", p)
+					t.setNote("バックアップ完了")
+				}
+				return err
+			})
+		case <-t.exit.ClickedCh:
+			go t.quit()
+		}
+	}
+}
+
+func (t *tray) run(what string, f func() error) {
+	if err := f(); err != nil && err != server.ErrBusy {
+		t.log.Printf("%s failed: %v", what, err)
+		t.setNote(what + " に失敗: " + err.Error())
+	}
+	t.refresh()
+}
+
+func (t *tray) setNote(s string) {
+	t.mu.Lock()
+	t.note = s
+	t.mu.Unlock()
+	t.refresh()
+}
+
+func (t *tray) refresh() {
+	t.mu.Lock()
+	ok, note := t.ready_, t.note
+	t.mu.Unlock()
+	if !ok {
+		return
+	}
+	s := t.ctl.Snapshot()
+	label := "状態: " + s.State.Label()
+	if len(s.Addrs) > 0 {
+		label += "  " + strings.Join(s.Addrs, ", ")
+	}
+	if s.State == server.Failed {
+		if s.DBClosed {
+			label += "（DBは閉じています）"
+		} else {
+			label += "（DBは開いたまま。置き換え不可）"
+		}
+	}
+	t.status.SetTitle(label)
+	tip := "tque server: " + s.State.Label()
+	if s.Err != nil {
+		tip += "\n" + s.Err.Error()
+	}
+	if note != "" {
+		tip += "\n" + note
+	}
+	systray.SetTooltip(truncate(tip, 120))
+	enable(t.start, s.CanStart())
+	enable(t.stop, s.CanStop())
+	enable(t.backup, s.CanBackup())
+}
+
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
+}
+
+func enable(m *systray.MenuItem, on bool) {
+	if on {
+		m.Enable()
+	} else {
+		m.Disable()
+	}
+}
+
+// quit stops the server (cancelling a start or migration), removes the icon
+// and ends the process (§9, §9.2).
+func (t *tray) quit() {
+	t.once.Do(func() {
+		t.log.Printf("quitting")
+		t.ctl.Quit()
+		t.log.Printf("stopped: %s", fmt.Sprint(t.ctl.Snapshot().State.Label()))
+		systray.Quit()
+	})
+}

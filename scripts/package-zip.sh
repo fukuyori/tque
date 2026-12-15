@@ -27,6 +27,7 @@ stage="$work/$name"
 mkdir -p -- "$stage"
 bash scripts/build-release.sh "$target_os" "$target_arch" "$work/build"
 suffix=''; [[ "$target_os" != windows ]] || suffix=.exe
+# ZIPs carry the client only; tque-server.exe ships in the Windows installer.
 cp -- "$work/build/tque-$target_os-$target_arch$suffix" "$stage/tque$suffix"
 chmod 755 "$stage/tque$suffix"
 cp LICENSE README.md README.ja.md CHANGELOG.md "$stage/"

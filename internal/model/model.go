@@ -5,7 +5,10 @@ import "fmt"
 type Task struct {
 	// InternalID is stable identity. ID and the in-memory relationship fields
 	// are display numbers; storage translates relationships to stable identities.
-	InternalID   string  `json:"-"`
+	InternalID string `json:"-"`
+	// Version is the server's per-task update counter used for conflict checks.
+	// It is not part of exported JSON and is ignored by change detection.
+	Version      int64   `json:"-"`
 	ID           int64   `json:"id"`
 	Title        string  `json:"title"`
 	Status       string  `json:"status"`
@@ -37,6 +40,11 @@ type Document struct {
 	FileKeys       map[string]string `json:"-"`
 	MissingParents map[string]string `json:"-"`
 	ReassignedIDs  []IDReassignment  `json:"-"`
+	// MaxUsedID is the highest display ID ever allocated. It never decreases,
+	// so deleted or renumbered IDs are not handed out again. Zero means unknown.
+	MaxUsedID int64 `json:"-"`
+	// Epoch is the server's DB epoch (§10.3) the document was read from.
+	Epoch string `json:"-"`
 }
 
 // IDReassignment describes an automatic display-ID repair. Internal identity

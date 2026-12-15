@@ -10,10 +10,12 @@ import (
 	"os"
 	"strings"
 	"time"
+	"tque/internal/backend"
+	"tque/internal/client"
 	"tque/internal/config"
 	"tque/internal/engine"
 	"tque/internal/model"
-	"tque/internal/storage"
+	"tque/internal/serverdir"
 )
 
 type Options struct {
@@ -22,15 +24,14 @@ type Options struct {
 	Now     func() time.Time
 	// RunTUI receives the normalized --root value, or "" for all tasks.
 	// collapseDone (--collapse-done) is only set together with a root.
-	RunTUI func(ctx context.Context, s engine.Service, dataDir, root string, collapseDone bool) error
+	RunTUI func(ctx context.Context, s backend.Service, location, root string, collapseDone bool) error
+	// Connect opens the server connection. server is --server or
+	// TQUE_SERVER ("" for the configured default). Tests replace it.
+	Connect func(c config.Config, server string) (backend.Service, error)
+	// ServerDir is the server's private folder (token, certificate).
+	ServerDir func() (string, error)
 }
 type usageError struct{ error }
-
-func printStorageWarnings(c *cobra.Command, d model.Document) {
-	for _, warning := range d.Warnings {
-		fmt.Fprintln(c.ErrOrStderr(), "Warning:", warning)
-	}
-}
 
 func usage(format string, args ...any) error { return usageError{fmt.Errorf(format, args...)} }
 func ExitCode(err error) int {
@@ -41,11 +42,38 @@ func ExitCode(err error) int {
 	if errors.As(err, &u) {
 		return 2
 	}
+	var notSent *client.NotSentError
+	if errors.As(err, &notSent) {
+		return 4
+	}
 	var e *model.Error
 	if errors.As(err, &e) && e.Kind == "CommitUncertain" {
 		return 3
 	}
 	return 1
+}
+
+// connect is the default Options.Connect: it resolves the target (§8.1) and
+// reads the local server's token on the server PC (§8.4).
+func connect(o Options) func(config.Config, string) (backend.Service, error) {
+	return func(c config.Config, server string) (backend.Service, error) {
+		local := func() (string, error) {
+			dir, err := o.ServerDir()
+			if err != nil {
+				return "", err
+			}
+			return serverdir.ReadToken(dir)
+		}
+		t, err := client.Resolve(c, server, local)
+		if err != nil {
+			return backend.Service{}, err
+		}
+		cl, err := client.New(t, o.Version)
+		if err != nil {
+			return backend.Service{}, err
+		}
+		return backend.Service{Remote: cl, Clock: o.Now, Location: t.URL}, nil
+	}
 }
 
 func New(o Options) *cobra.Command {
@@ -55,11 +83,19 @@ func New(o Options) *cobra.Command {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.ServerDir == nil {
+		o.ServerDir = serverdir.Dir
+	}
+	if o.Connect == nil {
+		o.Connect = connect(o)
+	}
 	var forceTUI bool
+	var serverFlag string
 	root := &cobra.Command{Use: "tque", Short: "階層・依存関係・進捗を管理するタスクキュー", Version: o.Version, SilenceUsage: true, SilenceErrors: true, CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true}}
 	root.Long = "階層・依存関係・進捗を管理するタスクキュー。\n引数なしでTUIを起動します。最上位（第一階層）のタスクはnew、子タスクはadd --parent IDで作成します。"
 	root.Example = "  tque new \"リリース準備\" --due +7d\n  tque add \"保存処理を実装\" --parent 1\n  tque -r 1 -c\n  tque ls -r 1 --tree"
 	root.PersistentFlags().BoolVar(&forceTUI, "tui", false, "TUIを起動（サブコマンドとの併用不可）")
+	root.PersistentFlags().StringVar(&serverFlag, "server", "", "接続先（設定のservers名またはURL。環境変数TQUE_SERVERでも指定可）")
 	root.Args = func(_ *cobra.Command, args []string) error {
 		if len(args) > 0 {
 			return usage("unknown command %q", args[0])
@@ -80,16 +116,24 @@ func New(o Options) *cobra.Command {
 		}
 		return v, nil
 	}
-	service := func() (engine.Service, string, error) {
+	service := func() (backend.Service, string, error) {
 		home, e := o.Home()
 		if e != nil {
-			return engine.Service{}, "", model.Err("ConfigError", "home: %v", e)
+			return backend.Service{}, "", model.Err("ConfigError", "home: %v", e)
 		}
 		c, e := config.Load(home)
 		if e != nil {
-			return engine.Service{}, "", e
+			return backend.Service{}, "", e
 		}
-		return engine.Service{Repo: &storage.Store{Dir: c.DataDir, Split: true}, Now: o.Now}, c.DataDir, nil
+		target := serverFlag
+		if target == "" {
+			target = os.Getenv("TQUE_SERVER")
+		}
+		s, e := o.Connect(c, target)
+		if e != nil {
+			return backend.Service{}, "", e
+		}
+		return s, s.Location, nil
 	}
 	root.RunE = func(c *cobra.Command, args []string) error {
 		if len(args) > 0 {
@@ -110,6 +154,7 @@ func New(o Options) *cobra.Command {
 		if e != nil {
 			return e
 		}
+		s.Reload = true
 		return o.RunTUI(c.Context(), s, path, rv, collapseDone)
 	}
 	root.PersistentPreRunE = func(c *cobra.Command, _ []string) error {
@@ -118,25 +163,6 @@ func New(o Options) *cobra.Command {
 		}
 		return nil
 	}
-	migrate := &cobra.Command{Use: "migrate-split", Short: "導入時に保存データを第2階層ごとのファイルへ移行", Args: func(_ *cobra.Command, a []string) error {
-		if len(a) != 0 {
-			return usage("migrate-split takes no arguments")
-		}
-		return nil
-	}}
-	migrate.Long = "旧形式の原本をtasks.before-split.backupに保存し、第1階層をtasks.json、第2階層以下をtasks/<内部ID>.jsonへ移行します。\n全PCのtqueを終了し、Dropboxの同期を済ませてから1台で実行してください。ファイルをまたぐ依存関係がある場合は移行せずエラーにします。"
-	migrate.RunE = func(c *cobra.Command, _ []string) error {
-		s, _, err := service()
-		if err != nil {
-			return err
-		}
-		if err := s.Repo.(*storage.Store).MigrateSplit(c.Context()); err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(c.OutOrStdout(), "分割形式の準備が完了しました")
-		return err
-	}
-	root.AddCommand(migrate)
 	for _, op := range []string{"new", "add", "edit", "done", "undone", "rm"} {
 		creating := op == "new" || op == "add"
 		c := &cobra.Command{Use: op + " <id>", Short: map[string]string{"new": "最上位のタスクを作成", "add": "子タスクを追加（--parent必須）", "edit": "属性を編集", "done": "完了にする", "undone": "未完了に戻す", "rm": "タスクを削除"}[op]}
@@ -203,7 +229,6 @@ func New(o Options) *cobra.Command {
 				return e
 			}
 			res, e := s.Execute(c.Context(), nil, r)
-			printStorageWarnings(c, res.Document)
 			return reportResult(c.OutOrStdout(), r, res, e)
 		}
 		root.AddCommand(c)
@@ -228,7 +253,6 @@ func New(o Options) *cobra.Command {
 		}
 		r := engine.Request{Op: "renumber", ID: from, NewID: to}
 		res, err := s.Execute(c.Context(), nil, r)
-		printStorageWarnings(c, res.Document)
 		return reportResult(c.OutOrStdout(), r, res, err)
 	}}
 	root.AddCommand(renumber)
@@ -280,8 +304,7 @@ func New(o Options) *cobra.Command {
 		if e != nil {
 			return e
 		}
-		d, e := s.Repo.Read(c.Context())
-		printStorageWarnings(c, d)
+		d, e := s.Read(c.Context())
 		if e != nil {
 			return e
 		}
@@ -340,8 +363,7 @@ func New(o Options) *cobra.Command {
 		if e != nil {
 			return e
 		}
-		d, e := s.Repo.Read(c.Context())
-		printStorageWarnings(c, d)
+		d, e := s.Read(c.Context())
 		if e != nil {
 			return e
 		}
@@ -377,6 +399,7 @@ func New(o Options) *cobra.Command {
 		return usage("unsupported shell %q", a[0])
 	}}
 	root.AddCommand(completion)
+	addServerCommands(root, o, service)
 	return root
 }
 
@@ -566,12 +589,17 @@ func printResult(w io.Writer, r engine.Request, res engine.Result) error {
 		case "renumber":
 			s = "[*] Renumbered: " + engine.FormatIDChanges(res.Renumbered)
 		case "add":
+			title := ""
+			if r.Patch.Title != nil {
+				title, _ = engine.Title(*r.Patch.Title)
+			}
 			for _, t := range res.Document.Tasks {
 				if t.ID == res.ID {
-					s = fmt.Sprintf("[+] Created task #%d: %s", res.ID, t.Title)
+					title = t.Title
 					break
 				}
 			}
+			s = fmt.Sprintf("[+] Created task #%d: %s", res.ID, title)
 		case "edit":
 			s = fmt.Sprintf("[*] Updated task #%d", res.ID)
 		case "done":

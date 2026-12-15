@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"math"
@@ -13,14 +12,6 @@ import (
 	"tque/internal/model"
 )
 
-type Repository interface {
-	Read(context.Context) (model.Document, error)
-	Update(context.Context, *int64, func(*model.Document) error) (model.Document, error)
-}
-type Service struct {
-	Repo Repository
-	Now  func() time.Time
-}
 type Patch struct {
 	Title, Progress, Start, Due, StartAt, Registrant, Assignee *string
 	// Note replaces the note; an empty value removes it.
@@ -53,51 +44,9 @@ type Result struct {
 	Renumbered []IDChange
 }
 
-func (s Service) Execute(ctx context.Context, expected *int64, r Request) (Result, error) {
-	now := time.Now()
-	if s.Now != nil {
-		now = s.Now()
-	}
-	res := Result{}
-	var before int64
-	started := false
-	d, err := s.Repo.Update(ctx, expected, func(d *model.Document) error {
-		started = true
-		before = d.Revision
-		old := map[string]int64{}
-		if r.Op == "renumber" {
-			for _, t := range d.Tasks {
-				old[t.InternalID] = t.ID
-			}
-		}
-		id, removed, e := Apply(d, r, now)
-		if e == nil && r.Op == "renumber" {
-			for _, t := range d.Tasks {
-				if from := old[t.InternalID]; from != t.ID {
-					res.Renumbered = append(res.Renumbered, IDChange{From: from, To: t.ID})
-				}
-			}
-			slices.SortFunc(res.Renumbered, func(a, b IDChange) int {
-				if a.From < b.From {
-					return -1
-				}
-				if a.From > b.From {
-					return 1
-				}
-				return 0
-			})
-		}
-		res.ID = id
-		res.Removed = removed
-		return e
-	})
-	res.Document = d
-	res.Changed = started && d.Revision != before
-	return res, err
-}
-
 // NewID returns the highest existing ID plus one, or 1 when there are no tasks.
-// Deleted IDs are not recorded, so removing the highest ID makes it available again.
+// Apply additionally skips past Document.MaxUsedID, so IDs are not reused
+// when the document records it.
 func NewID(tasks []model.Task) (int64, error) {
 	highest := int64(0)
 	for _, t := range tasks {
@@ -110,7 +59,19 @@ func NewID(tasks []model.Task) (int64, error) {
 }
 
 // Apply changes a transaction's private copy. The repository validates before commit.
+// On success it raises d.MaxUsedID to cover every display ID present afterwards,
+// so deleted or renumbered IDs are never handed out again.
 func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) {
+	id, removed, err := applyOp(d, r, now)
+	if err == nil {
+		for _, t := range d.Tasks {
+			d.MaxUsedID = max(d.MaxUsedID, t.ID)
+		}
+	}
+	return id, removed, err
+}
+
+func applyOp(d *model.Document, r Request, now time.Time) (int64, []int64, error) {
 	idx := -1
 	for i, t := range d.Tasks {
 		if t.ID == r.ID {
@@ -122,6 +83,12 @@ func Apply(d *model.Document, r Request, now time.Time) (int64, []int64, error) 
 		id, e := NewID(d.Tasks)
 		if e != nil {
 			return 0, nil, e
+		}
+		if id <= d.MaxUsedID {
+			if d.MaxUsedID == math.MaxInt64 {
+				return 0, nil, model.Err("InvalidInput", "task ID limit reached")
+			}
+			id = d.MaxUsedID + 1
 		}
 		if d.Split && d.Incomplete && id <= d.IDFloor {
 			if d.IDFloor == math.MaxInt64 {

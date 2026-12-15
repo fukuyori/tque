@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
+	"errors"
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
 	"os"
@@ -11,20 +12,21 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"tque/internal/api"
+	"tque/internal/backend/backendtest"
 	"tque/internal/engine"
 	"tque/internal/model"
-	"tque/internal/storage"
 )
 
 func testModel(t *testing.T) *Model {
 	t.Helper()
-	s := engine.Service{Repo: &storage.Store{Dir: t.TempDir()}, Now: func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) }}
+	s := backendtest.New(t, func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) })
 	title := "日本語の親タスク"
 	r, e := s.Execute(context.Background(), nil, engine.Request{Op: "add", Patch: engine.Patch{Title: &title}})
 	if e != nil {
 		t.Fatal(e)
 	}
-	m := New(s, "D:/データ 保存先", r.Document)
+	m := New(s, "D:/データ 接続先", r.Document)
 	m.noColor = true
 	return m
 }
@@ -228,7 +230,7 @@ func TestSaveConflictAndUncertainty(t *testing.T) {
 	if m.mode != "title" || m.input.text != "私の入力" || m.doc.Tasks[0].Title != title {
 		t.Fatal(m.mode, m.input, m.doc)
 	}
-	if !strings.Contains(m.notice, "RevisionConflict") {
+	if !strings.Contains(m.notice, "Conflict") {
 		t.Fatal(m.notice)
 	}
 	c = press(m, "enter")
@@ -487,7 +489,7 @@ func TestStartupCollapsesAllParents(t *testing.T) {
 // └─ 7 design
 func rootModel(t *testing.T) *Model {
 	t.Helper()
-	s := engine.Service{Repo: &storage.Store{Dir: t.TempDir()}, Now: func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) }}
+	s := backendtest.New(t, func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) })
 	var d model.Document
 	for _, item := range []struct {
 		title  string
@@ -541,7 +543,7 @@ func TestRootFocus(t *testing.T) {
 		t.Fatal("tasks outside the root keep the startup collapse", m.collapsed)
 	}
 	lines := strings.Split(m.View().Content, "\n")
-	if !strings.HasPrefix(lines[0], "tque  起点: Blog > Design (#2)  保存先: D:/data") || strings.Contains(m.View().Content, "Blog  ") {
+	if !strings.HasPrefix(lines[0], "tque  起点: Blog > Design (#2)  接続先: D:/data") || strings.Contains(m.View().Content, "Blog  ") {
 		t.Fatal(lines[0])
 	}
 	press(m, "left") // collapse the root
@@ -724,51 +726,67 @@ func TestRootTitleLineKeepsRootVisible(t *testing.T) {
 		}
 	}
 	m.width = 40
-	if line := m.titleLine(); strings.Contains(line, "保存先") || !strings.Contains(line, "..") {
+	if line := m.titleLine(); strings.Contains(line, "接続先") || !strings.Contains(line, "..") {
 		t.Fatalf("narrow header should drop storage and ancestors first: %q", line)
 	}
 }
 
+// flaky wraps a service and can simulate a lost connection.
+type flaky struct {
+	Service
+	down bool
+}
+
+func (f *flaky) Status(ctx context.Context) (api.Status, error) {
+	if f.down {
+		return api.Status{}, errors.New("connection refused")
+	}
+	return f.Service.Status(ctx)
+}
+
+// poll forces the next status check regardless of the polling interval.
+func poll(m *Model) tea.Cmd {
+	m.lastPoll = time.Time{}
+	return m.watch()
+}
+
 func TestExternalChangesRefreshTUI(t *testing.T) {
-	dir := t.TempDir()
-	s := engine.Service{Repo: &storage.Store{Dir: dir}, Now: func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) }}
+	base := backendtest.New(t, func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) })
+	s := &flaky{Service: base}
 	exec := func(r engine.Request) {
 		t.Helper()
-		if _, e := s.Execute(context.Background(), nil, r); e != nil {
+		if _, e := base.Execute(context.Background(), nil, r); e != nil {
 			t.Fatal(e)
 		}
 	}
 	add := func(title string) { exec(engine.Request{Op: "add", Patch: engine.Patch{Title: &title}}) }
 	add("first")
-	d, e := s.Repo.Read(context.Background())
+	d, e := s.Read(context.Background())
 	if e != nil {
 		t.Fatal(e)
 	}
-	m := New(s, dir, d)
+	m := New(s, "test", d)
 	m.noColor = true
 	if m.watch() != nil {
-		t.Fatal("unchanged file must not be read")
+		t.Fatal("polled before the interval")
 	}
+	msg := poll(m)().(watchMsg)
+	if !msg.same {
+		t.Fatal("unchanged status must not read tasks")
+	}
+	m.Update(msg)
 
 	add("from CLI")
-	c := m.watch()
-	if c == nil {
-		t.Fatal("external change not detected")
-	}
+	c := poll(m)
 	m.Update(c())
 	if len(m.doc.Tasks) != 2 || m.notice != "外部の変更を反映しました" || m.selected != 1 {
 		t.Fatal(len(m.doc.Tasks), m.notice, m.selected)
 	}
-	if m.watch() != nil {
-		t.Fatal("same stamp read twice")
-	}
 
-	// Our own save changes the file but is not reported as external.
+	// Our own save changes the revision but is not reported as external.
 	m.Update(press(m, "space")())
 	m.notice = "own"
-	if c := m.watch(); c != nil {
-		m.Update(c())
-	}
+	m.Update(poll(m)())
 	if m.notice != "own" {
 		t.Fatal(m.notice)
 	}
@@ -776,7 +794,7 @@ func TestExternalChangesRefreshTUI(t *testing.T) {
 	// While editing, the change waits until the list is shown again.
 	press(m, "e")
 	add("while editing")
-	m.Update(m.watch()())
+	m.Update(poll(m)())
 	if len(m.doc.Tasks) != 2 || m.pending == nil || m.notice != "外部で更新されました。一覧に戻ると反映します" {
 		t.Fatal(len(m.doc.Tasks), m.notice)
 	}
@@ -788,31 +806,43 @@ func TestExternalChangesRefreshTUI(t *testing.T) {
 	// Saving and uncertain states are not refreshed automatically.
 	add("while saving")
 	m.busy = true
-	if m.watch() != nil {
+	if poll(m) != nil {
 		t.Fatal("watched while saving")
 	}
 	m.busy, m.uncertain = false, true
-	if m.watch() != nil {
+	if poll(m) != nil {
 		t.Fatal("watched while uncertain")
 	}
 	m.uncertain = false
-	m.Update(m.watch()())
+	m.Update(poll(m)())
 	if len(m.doc.Tasks) != 4 {
 		t.Fatal("change after saving was missed")
 	}
 
-	// Read errors keep the view and are reported once.
-	if e := os.WriteFile(filepath.Join(dir, "tasks.json"), []byte("{"), 0600); e != nil {
-		t.Fatal(e)
-	}
-	m.Update(m.watch()())
-	if len(m.doc.Tasks) != 4 || !strings.HasPrefix(m.notice, "外部の変更を読み込めません") {
+	// A lost connection keeps the view and drafts, is reported once, and
+	// refuses new edits and saves until the server answers again.
+	s.down = true
+	m.Update(poll(m)())
+	if len(m.doc.Tasks) != 4 || !m.disconnected || !strings.HasPrefix(m.notice, "接続断") || !strings.Contains(m.View().Content, "接続断") {
 		t.Fatal(m.notice)
 	}
 	m.notice = "other"
-	m.Update(m.watch()())
+	m.Update(poll(m)())
 	if m.notice != "other" || len(m.doc.Tasks) != 4 {
 		t.Fatal("repeated error notice", m.notice)
+	}
+	press(m, "e")
+	if m.mode != "list" || !strings.Contains(m.notice, "接続断") {
+		t.Fatal("edit started while disconnected", m.mode)
+	}
+	if press(m, "space") != nil {
+		t.Fatal("saved while disconnected")
+	}
+	s.down = false
+	add("after reconnect")
+	m.Update(poll(m)())
+	if m.disconnected || len(m.doc.Tasks) != 5 {
+		t.Fatal("not reconnected", m.notice, len(m.doc.Tasks))
 	}
 }
 
@@ -974,7 +1004,7 @@ func TestTUIRenumberAndExternalRefresh(t *testing.T) {
 	if m.mode != "list" || !strings.Contains(m.notice, "編集中止") || m.selected != 1 || m.views[1].InternalID != keyBefore {
 		t.Fatal(m.mode, m.notice, m.selected)
 	}
-	d, err := m.service.Repo.Read(context.Background())
+	d, err := m.service.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1166,5 +1196,59 @@ func TestIndentedRowAlignmentWithLargeIDs(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestPerTaskCheck(t *testing.T) {
+	m := testModel(t)
+	other := "other"
+	if _, e := m.service.Execute(context.Background(), nil, engine.Request{Op: "add", Patch: engine.Patch{Title: &other}}); e != nil {
+		t.Fatal(e)
+	}
+	// m.doc still has one task. A change to a different task does not
+	// conflict with editing #1 (§4.1).
+	press(m, "e")
+	m.input.set("mine")
+	m.Update(press(m, "enter")())
+	if m.mode != "list" || strings.Contains(m.notice, "Conflict") {
+		t.Fatal(m.notice)
+	}
+	d, _ := m.service.Read(context.Background())
+	if d.Tasks[0].Title != "mine" || len(d.Tasks) != 2 {
+		t.Fatal(d.Tasks)
+	}
+}
+
+func TestCascadeDeleteRejectsHiddenNewChild(t *testing.T) {
+	m := testModel(t)
+	child := "child"
+	p := int64(1)
+	res, e := m.service.Execute(context.Background(), nil, engine.Request{Op: "add", Patch: engine.Patch{Title: &child, ParentSet: true, Parent: &p}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.acceptDocument(res.Document)
+	m.selected = 1
+	m.refresh()
+	press(m, "x")
+	if m.mode != "delete" {
+		t.Fatal(m.mode)
+	}
+	grand := "added elsewhere"
+	p2 := res.ID
+	if _, e := m.service.Execute(context.Background(), nil, engine.Request{Op: "add", Patch: engine.Patch{Title: &grand, ParentSet: true, Parent: &p2}}); e != nil {
+		t.Fatal(e)
+	}
+	c := press(m, "y")
+	if c == nil {
+		c = press(m, "enter")
+	}
+	if c == nil {
+		t.Fatal("no delete command", m.mode)
+	}
+	m.Update(c())
+	d, _ := m.service.Read(context.Background())
+	if len(d.Tasks) != 3 || !strings.Contains(m.notice, "Conflict") {
+		t.Fatal("cascade delete ignored a new descendant", m.notice, len(d.Tasks))
 	}
 }

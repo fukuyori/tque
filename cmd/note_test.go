@@ -13,7 +13,7 @@ import (
 )
 
 func runInput(home, input string, args ...string) (string, error) {
-	c := New(Options{Version: "test", Home: func() (string, error) { return home, nil }, Now: func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) }})
+	c := New(Options{Version: "test", Connect: testConnect, Home: func() (string, error) { return home, nil }, Now: func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) }})
 	b := &bytes.Buffer{}
 	c.SetOut(b)
 	c.SetErr(b)
