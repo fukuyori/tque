@@ -356,6 +356,21 @@ func (t *Tx) Exec(q string, args ...any) (sql.Result, error) {
 func (t *Tx) QueryRow(q string, args ...any) *sql.Row { return t.tx.QueryRowContext(t.ctx, q, args...) }
 
 // Savepoint, RollbackTo and Release manage a named savepoint.
+// Stamp gives the transaction a new random commit token and returns the
+// metadata it will commit. Every commit is stamped, including those that only
+// write request records, so that a restored database is always detected
+// (§10.3).
+func (t *Tx) Stamp() (Meta, error) {
+	tok, err := RandomToken()
+	if err != nil {
+		return Meta{}, err
+	}
+	if _, err := t.Exec("UPDATE meta SET commit_token=?", tok); err != nil {
+		return Meta{}, err
+	}
+	return readMeta(t.ctx, t.tx)
+}
+
 func (t *Tx) Savepoint(name string) error { _, err := t.Exec("SAVEPOINT " + name); return err }
 func (t *Tx) RollbackTo(name string) error {
 	_, err := t.Exec("ROLLBACK TO " + name)
@@ -441,7 +456,9 @@ func (t *Tx) Save(before Snapshot, after model.Document) (SaveResult, error) {
 		maxUsed = max(maxUsed, task.ID)
 	}
 	res := SaveResult{Meta: before.Meta, Changed: changed, Removed: removed}
-	if len(changed) == 0 && len(removed) == 0 && maxUsed == before.Meta.MaxUsedID {
+	// A successful write of an uninitialized database initializes it even
+	// without changes, for example an import of no tasks (§11.3).
+	if len(changed) == 0 && len(removed) == 0 && maxUsed == before.Meta.MaxUsedID && before.Meta.Initialized {
 		return res, nil
 	}
 	old := map[string]model.Task{}

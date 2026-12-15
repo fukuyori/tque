@@ -91,6 +91,9 @@ func (t *tray) refresh() {
 	if len(s.Addrs) > 0 {
 		label += "  " + strings.Join(s.Addrs, ", ")
 	}
+	if s.BackupErr != nil {
+		label += "（バックアップ失敗）"
+	}
 	if s.State == server.Failed {
 		if s.DBClosed {
 			label += "（DBは閉じています）"
@@ -102,6 +105,9 @@ func (t *tray) refresh() {
 	tip := "tque server: " + s.State.Label()
 	if s.Err != nil {
 		tip += "\n" + s.Err.Error()
+	}
+	if s.BackupErr != nil {
+		tip += "\nバックアップ失敗: " + s.BackupErr.Error()
 	}
 	if note != "" {
 		tip += "\n" + note

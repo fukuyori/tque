@@ -72,7 +72,13 @@ func (d Document) Clone() Document {
 	return d
 }
 
-type Error struct{ Kind, Message string }
+type Error struct {
+	Kind, Message string
+	// RequestID is set for CommitUncertain: the request to query (§5.2).
+	RequestID string
+}
 
-func (e *Error) Error() string                   { return e.Kind + ": " + e.Message }
-func Err(kind, format string, args ...any) error { return &Error{kind, fmt.Sprintf(format, args...)} }
+func (e *Error) Error() string { return e.Kind + ": " + e.Message }
+func Err(kind, format string, args ...any) error {
+	return &Error{Kind: kind, Message: fmt.Sprintf(format, args...)}
+}

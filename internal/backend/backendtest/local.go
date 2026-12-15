@@ -15,7 +15,7 @@ func (l Local) Status(ctx context.Context) (api.Status, error) { return l.Core.S
 func (l Local) Tasks(ctx context.Context) (api.Tasks, error)   { return l.Core.Tasks(ctx) }
 func (l Local) Op(ctx context.Context, r api.OpRequest) (api.OpStatus, error) {
 	if r.RequestID == "" {
-		r.RequestID = client.NewRequestID()
+		r.RequestID = client.NewRequestID(l.Core.Epoch)
 	}
 	return outcome(l.Core.Execute(ctx, r))
 }
@@ -24,7 +24,7 @@ func (l Local) Query(ctx context.Context, id string) (api.OpStatus, error) {
 }
 func (l Local) Import(ctx context.Context, r api.ImportRequest) (api.OpStatus, error) {
 	if r.RequestID == "" {
-		r.RequestID = client.NewRequestID()
+		r.RequestID = client.NewRequestID(l.Core.Epoch)
 	}
 	return outcome(l.Core.Import(ctx, r))
 }

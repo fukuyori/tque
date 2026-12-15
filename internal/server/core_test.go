@@ -55,10 +55,13 @@ func rid() string {
 	return "req-" + time.Now().Format("150405.000000000") + "-" + string(rune('a'+seq%26)) + string(rune('a'+seq/26%26))
 }
 
+// id returns a request ID of the current epoch.
+func (f *fixture) id(name string) string { return f.core.Epoch + "." + name }
+
 func (f *fixture) do(t *testing.T, r api.OpRequest) api.OpStatus {
 	t.Helper()
 	if r.RequestID == "" {
-		r.RequestID = rid()
+		r.RequestID = f.id(rid())
 	}
 	o := f.core.Execute(context.Background(), r)
 	if o.Err != nil {
@@ -98,7 +101,7 @@ func (f *fixture) task(t *testing.T, id int64) api.Task {
 func TestDuplicateRequestRunsOnce(t *testing.T) {
 	f := newCore(t)
 	r := add("a")
-	r.RequestID = "dup"
+	r.RequestID = f.id("dup")
 	first := f.ok(t, r)
 	second := f.ok(t, r)
 	if first.ID != second.ID {
@@ -122,7 +125,7 @@ func TestConcurrentSameRequestIDRunsOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			r := add("a")
-			r.RequestID = "same"
+			r.RequestID = f.id("same")
 			f.core.Execute(context.Background(), r)
 		}()
 	}
@@ -136,12 +139,12 @@ func TestConcurrentSameRequestIDRunsOnce(t *testing.T) {
 func TestFailureIsRecordedAndNotRetried(t *testing.T) {
 	f := newCore(t)
 	f.ok(t, add("a"))
-	r := api.OpRequest{RequestID: "bad", Op: "edit", ID: 99, Patch: api.Patch{Title: ptr("x")}}
+	r := api.OpRequest{RequestID: f.id("bad"), Op: "edit", ID: 99, Patch: api.Patch{Title: ptr("x")}}
 	st := f.do(t, r)
 	if st.State != api.StateFailed || st.Error.Kind != "NotFound" {
 		t.Fatal(st)
 	}
-	q := f.core.Query(context.Background(), "bad")
+	q := f.core.Query(context.Background(), f.id("bad"))
 	if q.Status.State != api.StateFailed {
 		t.Fatal(q)
 	}
@@ -153,12 +156,12 @@ func TestFailureIsRecordedAndNotRetried(t *testing.T) {
 
 func TestQueryCancelsUnknownRequest(t *testing.T) {
 	f := newCore(t)
-	q := f.core.Query(context.Background(), "late")
+	q := f.core.Query(context.Background(), f.id("late"))
 	if q.Status.State != api.StateCancelled {
 		t.Fatal(q)
 	}
 	r := add("late")
-	r.RequestID = "late"
+	r.RequestID = f.id("late")
 	if st := f.do(t, r); st.State != api.StateCancelled {
 		t.Fatal("late request executed", st)
 	}
@@ -170,9 +173,9 @@ func TestQueryCancelsUnknownRequest(t *testing.T) {
 
 func TestQueryWhileInFlightIsPending(t *testing.T) {
 	f := newCore(t)
-	release, _ := f.core.begin("busy")
+	release, _, _ := f.core.begin(f.id("busy"), "op:add", "h")
 	defer release()
-	if q := f.core.Query(context.Background(), "busy"); q.Status.State != api.StatePending {
+	if q := f.core.Query(context.Background(), f.id("busy")); q.Status.State != api.StatePending {
 		t.Fatal(q)
 	}
 }
@@ -250,7 +253,7 @@ func TestRestoreDoesNotReuseIDs(t *testing.T) {
 	dir := t.TempDir()
 	f := openCore(t, dir)
 	pre := add("a")
-	pre.RequestID = "pre"
+	pre.RequestID = f.id("pre")
 	f.ok(t, pre)
 	backup := filepath.Join(dir, "backup.db")
 	if _, err := f.store.DB().Exec("VACUUM INTO ?", backup); err != nil {
@@ -272,7 +275,7 @@ func TestRestoreDoesNotReuseIDs(t *testing.T) {
 		t.Fatal("ID reused after restore:", res.ID)
 	}
 	// A request recorded before the restore cannot be confirmed.
-	if q := g.core.Query(context.Background(), "pre"); q.Status.State != api.StateUnverifiable {
+	if q := g.core.Query(context.Background(), pre.RequestID); q.Status.State != api.StateUnverifiable {
 		t.Fatal(q)
 	}
 	if st := g.do(t, pre); st.State != api.StateUnverifiable {
@@ -285,12 +288,12 @@ func TestReservationFailureStopsCommitAndCrashAfterReserveKeepsNumber(t *testing
 	f := openCore(t, dir)
 	f.ok(t, add("a"))
 	f.core.afterReserve = func() error { return errors.New("crash") }
-	if o := f.core.Execute(context.Background(), api.OpRequest{RequestID: "r", Op: "add", Patch: api.Patch{Title: ptr("b")}}); o.Err == nil {
+	if o := f.core.Execute(context.Background(), api.OpRequest{RequestID: f.id("r"), Op: "add", Patch: api.Patch{Title: ptr("b")}}); o.Err == nil {
 		t.Fatal("expected failure")
 	}
 	f.core.afterReserve = nil
 	// Not committed: the request ID is unknown, the number 2 is skipped.
-	if q := f.core.Query(context.Background(), "r"); q.Status.State != api.StateCancelled {
+	if q := f.core.Query(context.Background(), f.id("r")); q.Status.State != api.StateCancelled {
 		t.Fatal(q)
 	}
 	if res := f.ok(t, add("c")); res.ID != 3 {
@@ -300,7 +303,7 @@ func TestReservationFailureStopsCommitAndCrashAfterReserveKeepsNumber(t *testing
 
 func TestImportOnlyIntoUninitialized(t *testing.T) {
 	f := newCore(t)
-	imp := api.ImportRequest{RequestID: "imp", HighID: 9, Tasks: []api.Task{
+	imp := api.ImportRequest{RequestID: f.id("imp"), HighID: 9, Tasks: []api.Task{
 		{InternalID: "aaaa", ID: 5, Title: "parent", Status: "todo", ProgressMode: "auto", CreatedAt: "2026-01-01T00:00:00Z"},
 		{InternalID: "bbbb", ID: 2, Title: "child", Status: "todo", ProgressMode: "auto", CreatedAt: "2026-01-01T00:00:00Z", ParentID: ptr(int64(5)), DependsOn: []int64{5}},
 	}}
@@ -311,7 +314,7 @@ func TestImportOnlyIntoUninitialized(t *testing.T) {
 	if res := f.ok(t, add("next")); res.ID != 10 {
 		t.Fatal(res.ID)
 	}
-	imp.RequestID = "imp2"
+	imp.RequestID = f.id("imp2")
 	if o := f.core.Import(context.Background(), imp); o.Status.State != api.StateFailed || o.Status.Error.Kind != "AlreadyInitialized" {
 		t.Fatal("import into initialized DB", o)
 	}
@@ -319,7 +322,7 @@ func TestImportOnlyIntoUninitialized(t *testing.T) {
 
 func TestImportRejectsInvalidData(t *testing.T) {
 	f := newCore(t)
-	imp := api.ImportRequest{RequestID: "imp", Tasks: []api.Task{
+	imp := api.ImportRequest{RequestID: f.id("imp"), Tasks: []api.Task{
 		{InternalID: "a", ID: 1, Title: "x", Status: "todo", ProgressMode: "auto", CreatedAt: "2026-01-01T00:00:00Z"},
 		{InternalID: "b", ID: 1, Title: "y", Status: "todo", ProgressMode: "auto", CreatedAt: "2026-01-01T00:00:00Z"},
 	}}
@@ -334,7 +337,7 @@ func TestImportRejectsInvalidData(t *testing.T) {
 func TestPurgeExpiresResultsButKeepsIDs(t *testing.T) {
 	f := newCore(t)
 	r := add("a")
-	r.RequestID = "old"
+	r.RequestID = f.id("old")
 	f.ok(t, r)
 	f.core.Now = func() time.Time { return time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC) }
 	if err := f.core.Purge(context.Background()); err != nil {
@@ -346,5 +349,134 @@ func TestPurgeExpiresResultsButKeepsIDs(t *testing.T) {
 	ts, _ := f.core.Tasks(context.Background())
 	if len(ts.Tasks) != 1 {
 		t.Fatal("re-executed after expiry")
+	}
+}
+
+// restore replaces f's database by the backup taken earlier and reopens it
+// with f's server-state.json.
+func restore(t *testing.T, f *fixture, backup string) *fixture {
+	t.Helper()
+	f.store.Close()
+	dir := t.TempDir()
+	copyFile(t, backup, filepath.Join(dir, "tque.db"))
+	copyFile(t, filepath.Join(f.dir, "server-state.json"), filepath.Join(dir, "server-state.json"))
+	return openCore(t, dir)
+}
+
+func backupOf(t *testing.T, f *fixture) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "b.db")
+	if _, err := f.store.DB().Exec("VACUUM INTO ?", p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A request applied after the backup has no record in the restored DB. It is
+// reported unverifiable, not cancelled, and a late arrival never runs.
+func TestRequestMissingFromRestoredDBIsNeverRun(t *testing.T) {
+	f := newCore(t)
+	f.ok(t, add("a"))
+	b := backupOf(t, f)
+	r := add("after backup")
+	r.RequestID = f.id("after")
+	f.ok(t, r)
+	g := restore(t, f, b)
+	if q := g.core.Query(context.Background(), r.RequestID); q.Status.State != api.StateUnverifiable {
+		t.Fatal("query:", q.Status.State)
+	}
+	if st := g.do(t, r); st.State != api.StateUnverifiable {
+		t.Fatal("late arrival:", st.State)
+	}
+	if ts, _ := g.core.Tasks(context.Background()); len(ts.Tasks) != 1 {
+		t.Fatal("old request executed after restore")
+	}
+}
+
+// Commits that only write request records also change the commit token, so a
+// restore is detected even if no task changed since the backup.
+func TestRecordOnlyCommitsAreDetectedOnRestore(t *testing.T) {
+	for name, act := range map[string]func(f *fixture){
+		"cancelled": func(f *fixture) { f.core.Query(context.Background(), f.id("unknown")) },
+		"failed": func(f *fixture) {
+			f.core.Execute(context.Background(), api.OpRequest{RequestID: f.id("bad"), Op: "edit", ID: 99, Patch: api.Patch{Title: ptr("x")}})
+		},
+		"unchanged": func(f *fixture) {
+			f.core.Execute(context.Background(), api.OpRequest{RequestID: f.id("same"), Op: "edit", ID: 1, Patch: api.Patch{Title: ptr("a")}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCore(t)
+			f.ok(t, add("a"))
+			b := backupOf(t, f)
+			act(f)
+			if g := restore(t, f, b); g.core.Epoch == f.core.Epoch {
+				t.Fatal("restore not detected")
+			}
+		})
+	}
+}
+
+func TestInFlightRequestWithDifferentContentIsRefused(t *testing.T) {
+	f := newCore(t)
+	id := f.id("busy")
+	r := add("a")
+	r.RequestID = id
+	h := r
+	h.RequestID = ""
+	release, _, ok := f.core.begin(id, "op:add", api.Hash(h))
+	if !ok {
+		t.Fatal("begin")
+	}
+	defer release()
+	if st := f.do(t, r); st.State != api.StatePending {
+		t.Fatal("same content:", st.State)
+	}
+	r.Patch.Title = ptr("b")
+	if o := f.core.Execute(context.Background(), r); o.Err == nil || o.Err.Kind != "RequestIDMismatch" {
+		t.Fatal("different content in flight accepted", o)
+	}
+}
+
+func TestMalformedRequestIDRefused(t *testing.T) {
+	f := newCore(t)
+	for _, id := range []string{"noepoch", ".x", "e."} {
+		if o := f.core.Execute(context.Background(), api.OpRequest{RequestID: id, Op: "add", Patch: api.Patch{Title: ptr("a")}}); o.Err == nil || o.Err.Kind != "InvalidInput" {
+			t.Fatal(id, o)
+		}
+		if o := f.core.Query(context.Background(), id); o.Err == nil {
+			t.Fatal(id, o)
+		}
+	}
+}
+
+func TestReserveFailureIsRecorded(t *testing.T) {
+	f := newCore(t)
+	f.ok(t, add("a"))
+	f.core.reserve = func(int64) error { return errors.New("disk full") }
+	r := add("b")
+	r.RequestID = f.id("r")
+	if st := f.do(t, r); st.State != api.StateFailed || st.Error.Kind != "StorageFailure" {
+		t.Fatal(st)
+	}
+	f.core.reserve = f.core.State.Reserve
+	if st := f.do(t, r); st.State != api.StateFailed {
+		t.Fatal("failed request ran again", st.State)
+	}
+	if ts, _ := f.core.Tasks(context.Background()); len(ts.Tasks) != 1 {
+		t.Fatal("task added")
+	}
+}
+
+func TestEmptyImportInitializes(t *testing.T) {
+	f := newCore(t)
+	if o := f.core.Import(context.Background(), api.ImportRequest{RequestID: f.id("imp")}); o.Err != nil || o.Status.State != api.StateSucceeded {
+		t.Fatalf("%+v %+v", o, o.Err)
+	}
+	if m, _ := f.store.ReadMeta(context.Background()); !m.Initialized {
+		t.Fatal("empty import left the DB uninitialized")
+	}
+	if o := f.core.Import(context.Background(), api.ImportRequest{RequestID: f.id("imp2")}); o.Status.State != api.StateFailed || o.Status.Error.Kind != "AlreadyInitialized" {
+		t.Fatal("second import accepted", o)
 	}
 }

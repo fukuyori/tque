@@ -64,7 +64,7 @@ func (s Service) Status(ctx context.Context) (api.Status, error) {
 func Convert(err error) error {
 	var unknown *client.UnknownError
 	if errors.As(err, &unknown) {
-		return &model.Error{Kind: "CommitUncertain", Message: unknown.Error()}
+		return &model.Error{Kind: "CommitUncertain", Message: unknown.Error(), RequestID: unknown.RequestID}
 	}
 	var ae *api.Error
 	if errors.As(err, &ae) {
@@ -86,8 +86,14 @@ func StatusError(st api.OpStatus) error {
 	case api.StateCancelled:
 		return model.Err("NotExecuted", "request %s was not executed (cancelled); it is safe to run it again", st.RequestID)
 	default:
-		return model.Err("CommitUncertain", "result of request %s is %s (%s)", st.RequestID, st.State, st.State.Label())
+		return &model.Error{Kind: "CommitUncertain", Message: fmt.Sprintf("result of request %s is %s (%s)", st.RequestID, st.State, st.State.Label()), RequestID: st.RequestID}
 	}
+}
+
+// Query returns the state of a request (§5.2).
+func (s Service) Query(ctx context.Context, id string) (api.OpStatus, error) {
+	st, err := s.Remote.Query(ctx, id)
+	return st, Convert(err)
 }
 
 // Execute runs r. check is the TUI's conflict check; the CLI passes nil.
@@ -109,7 +115,9 @@ func (s Service) Execute(ctx context.Context, check *api.Check, r engine.Request
 	if s.Reload {
 		d, err := s.Read(ctx)
 		if err != nil {
-			return res, fmt.Errorf("saved, but reloading failed: %w", err)
+			// The operation took effect; only the reload failed. This is
+			// not NotSentError (exit code 4), which would invite a resend.
+			return res, &model.Error{Kind: "ReloadFailed", Message: "saved, but reloading failed: " + err.Error()}
 		}
 		res.Document = d
 	}

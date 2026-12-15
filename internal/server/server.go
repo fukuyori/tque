@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"tque/internal/backup"
+	"tque/internal/fsutil"
 	"tque/internal/serverdir"
 	"tque/internal/serverstate"
 	"tque/internal/sqlstore"
@@ -36,6 +37,20 @@ type Config struct {
 	Now       func() time.Time
 	// BackupEvery is the interval of scheduled backups (default 24h).
 	BackupEvery time.Duration
+	// OnBackup is told the result of the start-up and scheduled backups, so
+	// the tray can show a failure (§10.1).
+	OnBackup func(path string, err error)
+}
+
+func (c Config) backupDone(path string, err error) {
+	if err != nil {
+		c.logf("backup failed: %v", err)
+	} else {
+		c.logf("backup %s", path)
+	}
+	if c.OnBackup != nil {
+		c.OnBackup(path, err)
+	}
 }
 
 func (c Config) logf(format string, args ...any) {
@@ -105,7 +120,14 @@ func Start(ctx context.Context, cfg Config) (s *Server, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("server folder: %w", err)
 	}
-	if err := os.MkdirAll(cfg.DBDir, 0o700); err != nil {
+	// A database folder the server creates is made private to this user. An
+	// existing folder chosen in db_dir keeps its access rights; the backup
+	// folder inside it is always private.
+	if _, err := os.Stat(cfg.DBDir); errors.Is(err, os.ErrNotExist) {
+		if err := fsutil.MakePrivate(cfg.DBDir); err != nil {
+			return nil, fmt.Errorf("database folder: %w", err)
+		}
+	} else if err != nil {
 		return nil, err
 	}
 	state, err := serverstate.Load(filepath.Join(cfg.StateDir, serverdir.StateFile))
@@ -132,6 +154,9 @@ func Start(ctx context.Context, cfg Config) (s *Server, err error) {
 		return nil
 	}
 	backupDir := filepath.Join(cfg.DBDir, "backup")
+	if err := fsutil.MakePrivate(backupDir); err != nil {
+		return nil, fmt.Errorf("backup folder: %w", err)
+	}
 	st, err := sqlstore.Open(ctx, filepath.Join(cfg.DBDir, DBFile), sqlstore.OpenOptions{
 		BeforeMigrate: func(db *sql.DB, from, to int) error {
 			if err := reconcile(db); err != nil {
@@ -164,11 +189,7 @@ func Start(ctx context.Context, cfg Config) (s *Server, err error) {
 		return nil, err
 	}
 	s = &Server{cfg: cfg, store: st, core: core, stopBg: make(chan struct{})}
-	if p, err := s.Backup(ctx); err != nil {
-		cfg.logf("start-up backup failed: %v", err)
-	} else {
-		cfg.logf("backup %s", p)
-	}
+	cfg.backupDone(s.Backup(ctx))
 	h := &Handler{Core: core, Version: cfg.Version, Token: tokenReader(cfg.StateDir)}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
@@ -231,11 +252,7 @@ func (s *Server) schedule() {
 			return
 		case <-t.C:
 			ctx := context.Background()
-			if p, err := s.runBackup(ctx); err != nil {
-				s.cfg.logf("scheduled backup failed: %v", err)
-			} else {
-				s.cfg.logf("backup %s", p)
-			}
+			s.cfg.backupDone(s.runBackup(ctx))
 			if err := s.core.Purge(ctx); err != nil {
 				s.cfg.logf("purge failed: %v", err)
 			}

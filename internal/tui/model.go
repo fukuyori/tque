@@ -21,6 +21,8 @@ type Service interface {
 	// Execute applies r; check is what the user saw (§4.2), nil for adds.
 	Execute(ctx context.Context, check *api.Check, r engine.Request) (engine.Result, error)
 	Status(ctx context.Context) (api.Status, error)
+	// Query returns the state of a request whose result was unknown.
+	Query(ctx context.Context, id string) (api.OpStatus, error)
 	Now() time.Time
 }
 
@@ -47,7 +49,9 @@ type Model struct {
 	draftID, revision              int64
 	previousSearch                 string
 	busy, exitPending, uncertain   bool
-	notice                         string
+	// uncertainID is the request whose result is unknown (§5.2).
+	uncertainID string
+	notice      string
 	// warned is the notice text set by warn. The notice is a warning while it
 	// still starts with that text, so appended details keep the warning and
 	// any later plain notice clears it.
@@ -87,6 +91,15 @@ type resultMsg struct {
 	err       error
 	latest    *model.Document
 	reloadErr error
+}
+
+// resolveMsg is the answer to querying an uncertain request, with the
+// tasks read afterwards.
+type resolveMsg struct {
+	status   api.OpStatus
+	queryErr error
+	doc      model.Document
+	readErr  error
 }
 type readMsg struct {
 	doc model.Document
@@ -361,7 +374,7 @@ func (m *Model) begin(mode, value string) {
 }
 func (m *Model) save(r engine.Request) tea.Cmd {
 	if m.uncertain {
-		m.warn("保存結果が不明です。rで再読込し内容を確認してください")
+		m.warn("保存結果が不明です。rで結果を確認してください")
 		return nil
 	}
 	if m.disconnected {
@@ -419,6 +432,21 @@ func (m *Model) check(r engine.Request) *api.Check {
 func (m *Model) read() tea.Cmd {
 	m.busy = true
 	return func() tea.Msg { d, e := m.service.Read(m.ctx); return readMsg{d, e} }
+}
+
+// resolve queries the uncertain request and then reads all tasks. Only the
+// query settles the result: a reload alone does not (§5.2).
+func (m *Model) resolve() tea.Cmd {
+	m.busy = true
+	s, ctx, id := m.service, m.ctx, m.uncertainID
+	return func() tea.Msg {
+		st, qe := s.Query(ctx, id)
+		msg := resolveMsg{status: st, queryErr: qe}
+		if qe == nil {
+			msg.doc, msg.readErr = s.Read(ctx)
+		}
+		return msg
+	}
 }
 
 // watch polls the server status every pollInterval and reads all tasks when
@@ -534,6 +562,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		wasUncertain := m.uncertain
 		m.pending = nil
 		m.acceptDocument(msg.doc)
+		if m.uncertainID != "" {
+			// Only a query settles an uncertain request.
+			m.mode = "list"
+			m.refresh()
+			m.notice = "再読込しました。保存結果が不明な操作はrで確認してください"
+			return m, nil
+		}
 		m.uncertain = false
 		m.mode = "list"
 		m.refresh()
@@ -545,15 +580,65 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		return m, nil
+	case resolveMsg:
+		m.busy = false
+		if msg.queryErr != nil {
+			m.warn("結果を確認できません: " + msg.queryErr.Error() + " / 再送しません。rで再確認")
+			return m, nil
+		}
+		var note string
+		switch msg.status.State {
+		case api.StatePending:
+			m.notice = "前回の操作はまだ処理中です。少し待ってrで再確認してください"
+			return m, nil
+		case api.StateSucceeded:
+			note = "前回の操作は保存されていました"
+		case api.StateFailed:
+			note = "前回の操作は保存されていません（失敗確定）"
+			if msg.status.Error != nil {
+				note += ": " + msg.status.Error.Message
+			}
+		case api.StateCancelled:
+			note = "前回の操作はサーバーに届いていません。もう一度操作できます"
+		default:
+			note = "前回の操作の結果は確認できません（" + msg.status.State.Label() + "）。一覧で内容を確認してください"
+		}
+		m.uncertain, m.uncertainID = false, ""
+		m.pending = nil
+		m.mode = "list"
+		if msg.readErr == nil {
+			m.acceptDocument(msg.doc)
+		} else {
+			note += " / 再読込失敗: " + msg.readErr.Error()
+			m.lastPoll = time.Time{}
+		}
+		m.refresh()
+		m.notice = note
+		return m, nil
 	case resultMsg:
 		m.busy = false
+		var reloadFailed *model.Error
+		if errors.As(msg.err, &reloadFailed) && reloadFailed.Kind == "ReloadFailed" {
+			// Saved; only the reload failed. Leave the input so it is not
+			// sent again, and let the next status check reload.
+			m.noteSaved(true)
+			m.mode = "list"
+			m.input.set("")
+			m.lastPoll = time.Time{}
+			m.notice = fmt.Sprintf("#%d 保存済み。一覧の再読込に失敗: %s", msg.result.ID, reloadFailed.Message)
+			if m.exitPending {
+				return m, tea.Quit
+			}
+			return m, nil
+		}
 		if msg.err != nil {
 			m.exitPending = false
 			m.warn(msg.err.Error())
 			var typed *model.Error
 			if errors.As(msg.err, &typed) && typed.Kind == "CommitUncertain" {
 				m.uncertain = true
-				m.notice += " / rで再読込して確認。再送しません"
+				m.uncertainID = typed.RequestID
+				m.notice += " / rで結果を確認。再送しません"
 			}
 			if msg.latest != nil {
 				numbersChanged := m.acceptDocument(*msg.latest)
@@ -701,6 +786,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.uncertain {
 			switch k {
 			case "r":
+				if m.uncertainID != "" {
+					return m, m.resolve()
+				}
 				return m, m.read()
 			case "q":
 				return m, tea.Quit

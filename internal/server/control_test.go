@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -91,4 +92,78 @@ func TestControllerStartFailureAllowsRetry(t *testing.T) {
 	}
 	c.Quit()
 	_ = context.Background()
+}
+
+// A retried stop that returns after the server was already reported stopped
+// and a new server started must not touch the new one (§9.1).
+func TestStaleStopLeavesNewServerAlone(t *testing.T) {
+	c := controller(t)
+	c.StopTimeout = 50 * time.Millisecond
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	old := c.srv
+	c.mu.Unlock()
+	old.bg.Add(1)
+	closed, err := c.Stop()
+	if err == nil {
+		t.Fatal("expected timeout")
+	}
+	old.bg.Done()
+	<-closed
+	deadline := time.Now().Add(2 * time.Second)
+	for c.Snapshot().State != Stopped && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// The retried stop of the old server finishes now.
+	c.finishStop(old, closed, nil)
+	if s := c.Snapshot(); s.State != Running || s.DBClosed {
+		t.Fatalf("new server lost: %+v", s)
+	}
+	c.mu.Lock()
+	cur := c.srv
+	c.mu.Unlock()
+	if cur == nil || cur == old {
+		t.Fatal("server reference lost")
+	}
+	c.Quit()
+}
+
+func TestStartRereadsConfigAndBackupErrorsAreShown(t *testing.T) {
+	c := controller(t)
+	base := c.Config
+	loads := 0
+	c.Load = func() (Config, error) {
+		loads++
+		cfg := base
+		return cfg, nil
+	}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if loads != 1 {
+		t.Fatal("config not reread", loads)
+	}
+	c.backupDone("", errors.New("disk full"))
+	if s := c.Snapshot(); s.BackupErr == nil {
+		t.Fatal("backup error not kept")
+	}
+	if _, err := c.Backup(); err != nil {
+		t.Fatal(err)
+	}
+	if s := c.Snapshot(); s.BackupErr != nil {
+		t.Fatal("backup error not cleared by a success", s.BackupErr)
+	}
+	c.Quit()
+	c.Load = func() (Config, error) { return Config{}, errors.New("bad config") }
+	if err := c.Start(); err == nil {
+		t.Fatal("start with a bad config")
+	}
+	if s := c.Snapshot(); s.State != Failed || !s.DBClosed || !s.CanStart() {
+		t.Fatalf("%+v", s)
+	}
 }

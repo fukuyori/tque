@@ -172,7 +172,11 @@ func New(t Target, version string) (*Client, error) {
 			},
 		}
 	}
-	return &Client{Target: t, Version: version, hc: &http.Client{Transport: tr, Timeout: 60 * time.Second}}, nil
+	hc := &http.Client{Transport: tr, Timeout: 60 * time.Second,
+		// The API never redirects. Following one would skip the checks
+		// above (plain HTTP off loopback, pinning) and resend the token.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &Client{Target: t, Version: version, hc: hc}, nil
 }
 
 // do sends one request. A failure before a connection was obtained is
@@ -246,13 +250,29 @@ func (c *Client) Query(ctx context.Context, id string) (api.OpStatus, error) {
 	return s, c.do(ctx, http.MethodGet, api.PathOps+"/"+url.PathEscape(id), nil, &s)
 }
 
-// NewRequestID returns a random request ID.
-func NewRequestID() string {
+// NewRequestID returns a random request ID for the given DB epoch:
+// "<epoch>.<random>". The server never executes a request of another epoch
+// and reports it as unverifiable (§10.3).
+func NewRequestID(epoch string) string {
 	var b [16]byte
 	if _, err := io.ReadFull(randReader, b[:]); err != nil {
 		panic(err)
 	}
-	return hex.EncodeToString(b[:])
+	return epoch + "." + hex.EncodeToString(b[:])
+}
+
+// newID asks the server for its current epoch and returns a request ID for
+// it. Nothing has been sent yet, so a transport failure is NotSentError.
+func (c *Client) newID(ctx context.Context) (string, error) {
+	st, err := c.Status(ctx)
+	if err != nil {
+		var unknown *UnknownError
+		if errors.As(err, &unknown) {
+			return "", &NotSentError{URL: c.Target.URL, Err: unknown.Err}
+		}
+		return "", err
+	}
+	return NewRequestID(st.DBEpoch), nil
 }
 
 // send posts a request with an ID; when the result is unknown it queries the
@@ -280,7 +300,11 @@ func (c *Client) send(ctx context.Context, path, id string, body any) (api.OpSta
 // Op is POST /v1/ops.
 func (c *Client) Op(ctx context.Context, r api.OpRequest) (api.OpStatus, error) {
 	if r.RequestID == "" {
-		r.RequestID = NewRequestID()
+		id, err := c.newID(ctx)
+		if err != nil {
+			return api.OpStatus{}, err
+		}
+		r.RequestID = id
 	}
 	return c.send(ctx, api.PathOps, r.RequestID, r)
 }
@@ -288,7 +312,11 @@ func (c *Client) Op(ctx context.Context, r api.OpRequest) (api.OpStatus, error) 
 // Import is POST /v1/import.
 func (c *Client) Import(ctx context.Context, r api.ImportRequest) (api.OpStatus, error) {
 	if r.RequestID == "" {
-		r.RequestID = NewRequestID()
+		id, err := c.newID(ctx)
+		if err != nil {
+			return api.OpStatus{}, err
+		}
+		r.RequestID = id
 	}
 	return c.send(ctx, api.PathImport, r.RequestID, r)
 }

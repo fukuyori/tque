@@ -1252,3 +1252,71 @@ func TestCascadeDeleteRejectsHiddenNewChild(t *testing.T) {
 		t.Fatal("cascade delete ignored a new descendant", m.notice, len(d.Tasks))
 	}
 }
+
+// queryStub answers Query with a fixed state.
+type queryStub struct {
+	Service
+	state api.State
+}
+
+func (q queryStub) Query(_ context.Context, id string) (api.OpStatus, error) {
+	return api.OpStatus{RequestID: id, State: q.state}, nil
+}
+
+// An uncertain request is settled only by querying it; reloading alone keeps
+// updates blocked (§5.2).
+func TestUncertainRequestIsSettledByQuery(t *testing.T) {
+	base := backendtest.New(t, func() time.Time { return time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC) })
+	title := "a"
+	if _, err := base.Execute(context.Background(), nil, engine.Request{Op: "add", Patch: engine.Patch{Title: &title}}); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := base.Read(context.Background())
+	id := d.Epoch + ".never-sent"
+	uncertain := &model.Error{Kind: "CommitUncertain", Message: "lost", RequestID: id}
+
+	// A plain reload does not settle it.
+	m := New(base, "test", d)
+	m.Update(resultMsg{err: uncertain})
+	m.Update(readMsg{doc: d})
+	if !m.uncertain {
+		t.Fatal("reload cleared the uncertain state")
+	}
+	// Still processing: stays uncertain.
+	m = New(queryStub{Service: base, state: api.StatePending}, "test", d)
+	m.Update(resultMsg{err: uncertain})
+	m.Update(press(m, "r")())
+	if !m.uncertain {
+		t.Fatal("pending request settled")
+	}
+	// The real server records the unknown ID as cancelled.
+	m = New(base, "test", d)
+	m.Update(resultMsg{err: uncertain})
+	c := press(m, "r")
+	m.Update(c())
+	if m.uncertain || m.uncertainID != "" || !strings.Contains(m.notice, "届いていません") {
+		t.Fatal(m.uncertain, m.notice)
+	}
+	for _, st := range []api.State{api.StateSucceeded, api.StateFailed, api.StateUnverifiable, api.StateExpired} {
+		m = New(queryStub{Service: base, state: st}, "test", d)
+		m.Update(resultMsg{err: uncertain})
+		m.Update(press(m, "r")())
+		if m.uncertain {
+			t.Fatal(st, "not settled")
+		}
+	}
+}
+
+// A save that succeeded but whose reload failed must not keep the draft for a
+// resend, and must not be treated as not sent.
+func TestSavedButReloadFailed(t *testing.T) {
+	m := testModel(t)
+	press(m, "e")
+	if !m.editing() {
+		t.Fatal(m.mode)
+	}
+	m.Update(resultMsg{result: engine.Result{ID: 1, Changed: true}, err: &model.Error{Kind: "ReloadFailed", Message: "connection refused"}})
+	if m.mode != "list" || m.input.text != "" || m.uncertain || !strings.Contains(m.notice, "保存済み") {
+		t.Fatal(m.mode, m.input.text, m.uncertain, m.notice)
+	}
+}

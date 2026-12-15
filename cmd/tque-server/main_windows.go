@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unsafe"
 
 	"fyne.io/systray"
 	"golang.org/x/sys/windows"
@@ -34,9 +35,21 @@ func userSID() (string, error) {
 	return u.User.Sid.String(), nil
 }
 
-// Object names are per user (R8). Local\ objects are per logon session.
+// Object names are per user (R8). They live in the Global\ namespace so
+// that one server runs per user across all of the user's sessions (a Local\
+// name would be per session). The SID keeps users apart.
 func names(sid string) (mutex, quit string) {
-	return `Local\tque-server-` + sid, `Local\tque-server-quit-` + sid
+	return `Global\tque-server-` + sid, `Global\tque-server-quit-` + sid
+}
+
+// objectSA grants the objects to this user and SYSTEM only, so a process of
+// the same user in another session can open them.
+func objectSA(sid string) (*windows.SecurityAttributes, error) {
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;" + sid + ")(A;;GA;;;SY)")
+	if err != nil {
+		return nil, err
+	}
+	return &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}, nil
 }
 
 func ptr(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
@@ -47,8 +60,14 @@ func ptr(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
 func runQuit(sid string) int {
 	mname, qname := names(sid)
 	m, err := windows.OpenMutex(windows.SYNCHRONIZE, false, ptr(mname))
-	if err != nil {
+	if err == windows.ERROR_FILE_NOT_FOUND {
 		return 0 // not running
+	}
+	if err != nil {
+		// Running state unknown (e.g. access denied): do not let the
+		// installer replace files (§9.2).
+		fmt.Fprintln(os.Stderr, "cannot check the tque server:", err)
+		return 1
 	}
 	defer windows.CloseHandle(m)
 	ev, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, ptr(qname))
@@ -83,7 +102,11 @@ func main() {
 		os.Exit(runQuit(sid))
 	}
 	mname, qname := names(sid)
-	m, err := windows.CreateMutex(nil, true, ptr(mname))
+	sa, err := objectSA(sid)
+	if err != nil {
+		fatal(err)
+	}
+	m, err := windows.CreateMutex(sa, true, ptr(mname))
 	if err == windows.ERROR_ALREADY_EXISTS {
 		return // another instance of this user is running (R8)
 	}
@@ -91,7 +114,7 @@ func main() {
 		fatal(err)
 	}
 	defer windows.CloseHandle(m)
-	quitEvent, err := windows.CreateEvent(nil, 0, 0, ptr(qname))
+	quitEvent, err := windows.CreateEvent(sa, 0, 0, ptr(qname))
 	if err != nil {
 		fatal(err)
 	}
@@ -113,6 +136,8 @@ func main() {
 		fatal(err)
 	}
 	ctl := server.NewController(cfg)
+	// Reread config.json at every start, so stop and start applies edits.
+	ctl.Load = func() (server.Config, error) { return loadConfig(stateDir, log.Printf) }
 	t := &tray{ctl: ctl, log: log}
 	ctl.OnChange = func(server.Snapshot) { t.refresh() }
 	go func() {

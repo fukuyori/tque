@@ -50,7 +50,7 @@ tque new --help
 tque add --help
 ```
 
-The CLI and TUI connect to the server each time they start. If the server is not running, tque reports “cannot connect to the tque server” and exits with code 4. See [Server and connection setup](#server-and-connection-setup).
+The CLI and TUI connect to the server each time they start. If the server is not running, tque reports “cannot connect to the tque server” and exits with code 4. On a PC where the server has never run, there is no token yet, so tque reports “no token configured” (`ConfigError`, exit code 1). See [Server and connection setup](#server-and-connection-setup).
 
 No arguments, or `--tui`, opens the TUI. An interactive terminal is required. Do not combine `--tui` with a subcommand such as `ls`.
 
@@ -429,7 +429,7 @@ Stopping waits up to 30 seconds. If work is still running, the state becomes 失
 
 On the server PC, tque connects to the local server (`http://127.0.0.1:8765`) and reads the token automatically. No configuration is needed.
 
-The server uses these folders. Only the user running the server can read or write them.
+The server uses these folders. `%LOCALAPPDATA%\tque\server\`, a `db_dir` created by the server, and `backup\` are restricted to the user running the server. If `db_dir` names an existing folder, its access rights are not changed; set them yourself if needed.
 
 | Location | Contents |
 | --- | --- |
@@ -522,7 +522,7 @@ tque import "D:/Dropbox/tque"
 tque reports the number of tasks and the highest used ID. Internal IDs, display IDs, parents, dependencies, and every attribute are kept, and the server verifies the result. The old files are neither changed nor deleted.
 
 - Only a server that has never been written to or imported into accepts an import (`AlreadyInitialized`). A server whose tasks were all deleted does not qualify.
-- Import is refused when split files are missing (`IncompleteData`), display IDs are duplicated (`DuplicateIDs`), this PC has an unfinished save record (`RecoveryPending`), or the files changed while being read (`DataChanged`). Repair the data with the old tque, then retry.
+- Import is refused when split files are missing (`IncompleteData`), display IDs are duplicated (`DuplicateIDs` for split data, `CorruptData` for single-file data), this PC has an unfinished save record (`RecoveryPending`), or the files changed while being read (`DataChanged`). Repair the data with the old tque, then retry.
 - To import again, stop using every client, stop the server from the tray, delete `tque.db` in `db_dir`, start the server, and run `import` again.
 - An old tque left on any PC can still change the old files, which then disagree with the server. Update every PC at the same time.
 
@@ -530,7 +530,7 @@ tque reports the number of tasks and the highest used ID. Internal IDs, display 
 
 ### Backups
 
-The server writes a backup to `db_dir\backup\` when it starts, once a day while running, and when you choose 今すぐバックアップ in the tray. Files are named `tque-<UTC time>.db`. Each backup is integrity-checked before it is kept, and 20 generations are kept. Frequent stops and starts push out older generations, so how far back you can go is not guaranteed.
+The server writes a backup to `db_dir\backup\` when it starts, once a day while running, and when you choose 今すぐバックアップ in the tray. Files are named `tque-<UTC time>.db`. Each backup is integrity-checked before it is kept, and 20 generations are kept. When a start-up or scheduled backup fails, it is logged and the tray status shows “（バックアップ失敗）” (backup failed) until a later backup succeeds. Frequent stops and starts push out older generations, so how far back you can go is not guaranteed.
 
 Before upgrading the database format, the server also saves the old database as `pre-migrate-v<version>-<time>.db`. This file does not count toward the 20 generations.
 

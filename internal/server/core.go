@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,15 +30,22 @@ type Core struct {
 	Now   func() time.Time
 
 	mu       sync.Mutex // guards inflight
-	inflight map[string]bool
+	inflight map[string]flight
 	writeMu  sync.Mutex // one write transaction at a time in this process
-	// hook for tests: called after the max-used reservation, before Save.
+	// hook for tests: called after the max-used reservation, before Save,
+	// to simulate a crash there.
 	afterReserve func() error
+	// reserve writes the max used ID outside the DB; tests replace it.
+	reserve func(int64) error
 }
+
+// flight is a request being executed: its content, so that a second arrival
+// of the same ID with different content is refused at once (§5.2).
+type flight struct{ op, hash string }
 
 // NewCore returns a core for an opened store and reconciled state.
 func NewCore(st *sqlstore.Store, state *serverstate.File, epoch string) *Core {
-	return &Core{Store: st, State: state, Epoch: epoch, Now: time.Now, inflight: map[string]bool{}}
+	return &Core{Store: st, State: state, Epoch: epoch, Now: time.Now, inflight: map[string]flight{}, reserve: state.Reserve}
 }
 
 func (c *Core) now() time.Time { return c.Now() }
@@ -66,20 +74,58 @@ func (c *Core) Tasks(ctx context.Context) (api.Tasks, error) {
 
 func (c *Core) maxUsed(m sqlstore.Meta) int64 { return max(m.MaxUsedID, c.State.Get().MaxUsedID) }
 
+// RequestEpoch returns the DB epoch a request ID was issued for. Request IDs
+// are "<epoch>.<random>" (client.NewRequestID), so a request prepared before
+// a restore is never executed against the restored database, even when the
+// restored database has no record of it (§10.3).
+func RequestEpoch(id string) (string, bool) {
+	epoch, rest, ok := strings.Cut(id, ".")
+	return epoch, ok && epoch != "" && rest != ""
+}
+
+// checkID validates a request ID and reports whether it belongs to the
+// current epoch.
+func (c *Core) checkID(id string) (current bool, err *api.Error) {
+	epoch, ok := RequestEpoch(id)
+	if !ok {
+		return false, &api.Error{Kind: "InvalidInput", Message: "invalid request ID " + id, RequestID: id}
+	}
+	return epoch == c.Epoch, nil
+}
+
+// commit stamps a new commit token, commits, and records the token outside
+// the DB (§10.3). A failure to record only makes the next start assign a new
+// epoch.
+func (c *Core) commit(tx *sqlstore.Tx) error {
+	m, err := tx.Stamp()
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	_ = c.State.Committed(m)
+	return nil
+}
+
 // begin registers id as in flight and returns a release function. A second
-// arrival of the same ID while the first is running is reported as pending.
-func (c *Core) begin(id string) (func(), bool) {
+// arrival of the same ID while the first is running is reported as pending,
+// or refused when its content differs.
+func (c *Core) begin(id, op, hash string) (func(), *api.Error, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.inflight[id] {
-		return nil, false
+	if f, busy := c.inflight[id]; busy {
+		if f.op != op || f.hash != hash {
+			return nil, &api.Error{Kind: "RequestIDMismatch", Message: "request ID reused with different content", RequestID: id}, false
+		}
+		return nil, nil, false
 	}
-	c.inflight[id] = true
+	c.inflight[id] = flight{op, hash}
 	return func() {
 		c.mu.Lock()
 		delete(c.inflight, id)
 		c.mu.Unlock()
-	}, true
+	}, nil, true
 }
 
 type record struct {
@@ -175,7 +221,18 @@ func (c *Core) write(ctx context.Context, id, op, hash string, m mutation, verif
 	if id == "" {
 		return Outcome{Err: &api.Error{Kind: "InvalidInput", Message: "request_id is required"}}
 	}
-	release, ok := c.begin(id)
+	current, bad := c.checkID(id)
+	if bad != nil {
+		return Outcome{Err: bad}
+	}
+	if !current {
+		// Issued for another DB generation: never executed here.
+		return Outcome{Status: api.OpStatus{RequestID: id, State: api.StateUnverifiable}}
+	}
+	release, mismatch, ok := c.begin(id, op, hash)
+	if mismatch != nil {
+		return Outcome{Err: mismatch}
+	}
 	if !ok {
 		return Outcome{Status: api.OpStatus{RequestID: id, State: api.StatePending}}
 	}
@@ -217,7 +274,7 @@ func (c *Core) write(ctx context.Context, id, op, hash string, m mutation, verif
 		if err := c.put(tx, id, op, hash, recFailed, ae); err != nil {
 			return Outcome{Err: apiErr(err)}
 		}
-		if err := tx.Commit(); err != nil {
+		if err := c.commit(tx); err != nil {
 			return Outcome{Err: apiErr(err)}
 		}
 		return Outcome{Status: api.OpStatus{RequestID: id, State: api.StateFailed, Error: ae}}
@@ -237,8 +294,10 @@ func (c *Core) write(ctx context.Context, id, op, hash string, m mutation, verif
 	for _, t := range d.Tasks {
 		newMax = max(newMax, t.ID)
 	}
-	if err := c.State.Reserve(newMax); err != nil {
-		return Outcome{Err: &api.Error{Kind: "Internal", Message: "cannot reserve max used ID: " + err.Error()}}
+	if err := c.reserve(newMax); err != nil {
+		// Recorded like any failure, so the same request ID is not run
+		// again later (§5.2).
+		return fail(model.Err("StorageFailure", "cannot reserve the max used ID in server-state.json: %v", err))
 	}
 	if c.afterReserve != nil {
 		if err := c.afterReserve(); err != nil {
@@ -263,12 +322,8 @@ func (c *Core) write(ctx context.Context, id, op, hash string, m mutation, verif
 	if err := c.put(tx, id, op, hash, recSucceeded, res); err != nil {
 		return Outcome{Err: apiErr(err)}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := c.commit(tx); err != nil {
 		return Outcome{Err: apiErr(err)}
-	}
-	if saved.Meta.CommitToken != snap.Meta.CommitToken {
-		// Failure here only means the next start assigns a new epoch.
-		_ = c.State.Committed(saved.Meta)
 	}
 	return Outcome{Status: api.OpStatus{RequestID: id, State: api.StateSucceeded, Result: res}}
 }
@@ -367,8 +422,17 @@ func (c *Core) Query(ctx context.Context, id string) Outcome {
 	if id == "" {
 		return Outcome{Err: &api.Error{Kind: "InvalidInput", Message: "request ID is required"}}
 	}
+	current, bad := c.checkID(id)
+	if bad != nil {
+		return Outcome{Err: bad}
+	}
+	if !current {
+		// A request of another DB generation: whether it took effect
+		// before the restore cannot be told, and it never runs here.
+		return Outcome{Status: api.OpStatus{RequestID: id, State: api.StateUnverifiable}}
+	}
 	c.mu.Lock()
-	pending := c.inflight[id]
+	_, pending := c.inflight[id]
 	c.mu.Unlock()
 	if pending {
 		return Outcome{Status: api.OpStatus{RequestID: id, State: api.StatePending}}
@@ -388,7 +452,7 @@ func (c *Core) Query(ctx context.Context, id string) Outcome {
 		if err := c.put(tx, id, "", "", recCancelled, nil); err != nil {
 			return Outcome{Err: apiErr(err)}
 		}
-		if err := tx.Commit(); err != nil {
+		if err := c.commit(tx); err != nil {
 			return Outcome{Err: apiErr(err)}
 		}
 		return Outcome{Status: api.OpStatus{RequestID: id, State: api.StateCancelled}}
@@ -433,8 +497,19 @@ func (c *Core) Purge(ctx context.Context) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	cut := c.now().Add(-ResultRetention).UTC().Format(time.RFC3339)
-	_, err := c.Store.DB().ExecContext(ctx, "UPDATE requests SET result=NULL WHERE result IS NOT NULL AND created_at < ?", cut)
-	return err
+	tx, err := c.Store.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	r, err := tx.Exec("UPDATE requests SET result=NULL WHERE result IS NOT NULL AND created_at < ?", cut)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return nil
+	}
+	return c.commit(tx)
 }
 
 // verifyImport compares the stored data with what was sent (§11.4).

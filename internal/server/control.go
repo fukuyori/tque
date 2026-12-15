@@ -30,21 +30,27 @@ type Snapshot struct {
 	DBClosed bool
 	Err      error
 	Addrs    []string
+	// BackupErr is the result of the latest backup; nil after a success.
+	BackupErr error
 }
 
 // Controller runs the start/stop state machine of §9.1 around Start/Stop.
 type Controller struct {
-	Config      Config
+	Config Config
+	// Load, when set, rereads the configuration at every start, so that a
+	// stop and start applies edited settings.
+	Load        func() (Config, error)
 	StopTimeout time.Duration
 	// OnChange is called after every state change (from any goroutine).
 	OnChange func(Snapshot)
 
-	mu     sync.Mutex
-	state  State
-	closed bool
-	err    error
-	srv    *Server
-	cancel context.CancelFunc
+	mu        sync.Mutex
+	state     State
+	closed    bool
+	err       error
+	backupErr error
+	srv       *Server
+	cancel    context.CancelFunc
 }
 
 // NewController returns a stopped controller.
@@ -60,7 +66,7 @@ func (c *Controller) Snapshot() Snapshot {
 }
 
 func (c *Controller) snap() Snapshot {
-	s := Snapshot{State: c.state, DBClosed: c.closed, Err: c.err}
+	s := Snapshot{State: c.state, DBClosed: c.closed, Err: c.err, BackupErr: c.backupErr}
 	if c.srv != nil && c.state == Running {
 		s.Addrs = c.srv.Addrs()
 	}
@@ -69,6 +75,10 @@ func (c *Controller) snap() Snapshot {
 
 func (c *Controller) set(st State, closed bool, err error) {
 	c.state, c.closed, c.err = st, closed, err
+	c.notify()
+}
+
+func (c *Controller) notify() {
 	s := c.snap()
 	if c.OnChange != nil {
 		go c.OnChange(s)
@@ -95,7 +105,16 @@ func (c *Controller) Start() error {
 	c.cancel = cancel
 	c.set(Starting, true, nil)
 	c.mu.Unlock()
-	srv, err := Start(ctx, c.Config)
+	cfg := c.Config
+	var err error
+	if c.Load != nil {
+		cfg, err = c.Load()
+	}
+	var srv *Server
+	if err == nil {
+		cfg.OnBackup = c.backupDone
+		srv, err = Start(ctx, cfg)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cancel = nil
@@ -104,9 +123,17 @@ func (c *Controller) Start() error {
 		c.set(Failed, true, err)
 		return err
 	}
+	c.Config = cfg
 	c.srv = srv
 	c.set(Running, false, nil)
 	return nil
+}
+
+func (c *Controller) backupDone(_ string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.backupErr = err
+	c.notify()
 }
 
 // Stop stops the server. After StopTimeout it reports Failed with the
@@ -122,8 +149,20 @@ func (c *Controller) Stop() (<-chan struct{}, error) {
 	c.set(Stopping, false, nil)
 	c.mu.Unlock()
 	closed, err := srv.Stop(c.StopTimeout)
+	return c.finishStop(srv, closed, err)
+}
+
+// finishStop records the result of stopping srv. Every path checks that srv
+// is still the current server: a retried stop can return after an earlier
+// stop has finished and a new server has started.
+func (c *Controller) finishStop(srv *Server, closed <-chan struct{}, err error) (<-chan struct{}, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.srv != srv {
+		// A finished earlier stop already reported this server stopped,
+		// and a new one may have started since; leave that one alone.
+		return closed, nil
+	}
 	if err != nil {
 		c.set(Failed, false, err)
 		go func() {
@@ -151,7 +190,9 @@ func (c *Controller) Backup() (string, error) {
 	if !ok || srv == nil {
 		return "", ErrBusy
 	}
-	return srv.Backup(context.Background())
+	p, err := srv.Backup(context.Background())
+	c.backupDone(p, err)
+	return p, err
 }
 
 // Quit cancels a start in progress, stops a running server and waits until

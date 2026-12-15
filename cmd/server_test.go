@@ -16,15 +16,16 @@ func TestExitCodeNotSentAndUnknown(t *testing.T) {
 	if ExitCode(&client.NotSentError{URL: "x", Err: errors.New("refused")}) != 4 {
 		t.Fatal("not sent must be 4")
 	}
-	_, err := run(t.TempDir(), "request", "unknown-id")
-	if err != nil {
+	// Request IDs are "<epoch>.<random>"; anything else is refused.
+	if _, err := run(t.TempDir(), "request", "unknown-id"); ExitCode(err) != 1 {
 		t.Fatal(err)
 	}
 }
 
 func TestRequestExportAndImport(t *testing.T) {
 	h := t.TempDir()
-	if out, err := run(h, "request", "never-sent"); err != nil || !strings.Contains(out, "取消済み") {
+	// A request of another DB generation is never run and cannot be confirmed.
+	if out, err := run(h, "request", "old-epoch.never-sent"); err != nil || !strings.Contains(out, "確認不能") {
 		t.Fatal(out, err)
 	}
 	for _, args := range [][]string{{"new", "a"}, {"new", "b"}, {"done", "2"}} {

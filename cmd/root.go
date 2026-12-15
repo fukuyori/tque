@@ -185,7 +185,7 @@ func New(o Options) *cobra.Command {
 		}
 		if creating || op == "edit" {
 			if op != "new" {
-				parentHelp := "親タスクのID（変更は同じ深さ・同じファイル内）"
+				parentHelp := "親タスクのID（子孫も一緒に移動）"
 				if op == "add" {
 					parentHelp = "親タスクのID（必須。最上位の作成にはnewを使用）"
 				}
