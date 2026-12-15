@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"tque/internal/client"
-	"tque/internal/serverdir"
 )
 
 func TestExitCodeNotSentAndUnknown(t *testing.T) {
@@ -54,26 +53,6 @@ func TestRequestExportAndImport(t *testing.T) {
 	// A fresh database accepts the import.
 	if out, err := run(t.TempDir(), "import", old); err != nil || !strings.Contains(out, "取り込みました: 0件") {
 		t.Fatal(out, err)
-	}
-}
-
-func TestTokenCommands(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "server")
-	id, err := serverdir.Ensure(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := New(Options{Version: "test", Connect: testConnect, ServerDir: func() (string, error) { return dir, nil }, Home: func() (string, error) { return t.TempDir(), nil }})
-	var b strings.Builder
-	c.SetOut(&b)
-	c.SetArgs([]string{"token", "show"})
-	if err := c.Execute(); err != nil || !strings.Contains(b.String(), id.Token) || !strings.Contains(b.String(), id.Fingerprint) {
-		t.Fatal(b.String(), err)
-	}
-	c = New(Options{Version: "test", Connect: testConnect, ServerDir: func() (string, error) { return filepath.Join(t.TempDir(), "none"), nil }, Home: func() (string, error) { return t.TempDir(), nil }})
-	c.SetArgs([]string{"token", "renew"})
-	if err := c.Execute(); err == nil {
-		t.Fatal("renew without a server folder")
 	}
 }
 

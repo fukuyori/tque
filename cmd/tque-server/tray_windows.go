@@ -8,16 +8,23 @@ import (
 	"sync"
 
 	"fyne.io/systray"
+	"golang.org/x/sys/windows"
 
 	"tque/internal/server"
+	"tque/internal/serverdir"
 )
 
+// idYes is the MessageBox result of the Yes button.
+const idYes = 6
+
 type tray struct {
-	ctl *server.Controller
-	log *logFile
+	ctl      *server.Controller
+	log      *logFile
+	stateDir string // token, certificate (serverdir)
 
 	once                              sync.Once
 	status, start, stop, backup, exit *systray.MenuItem
+	showToken, renewToken             *systray.MenuItem
 	mu                                sync.Mutex
 	ready_                            bool
 	note                              string
@@ -32,6 +39,9 @@ func (t *tray) ready() {
 	t.start = systray.AddMenuItem("開始", "DBを開き、待受を開始します")
 	t.stop = systray.AddMenuItem("停止", "受付を止め、処理の完了を待ってDBを閉じます")
 	t.backup = systray.AddMenuItem("今すぐバックアップ", "DBのバックアップを作成します")
+	systray.AddSeparator()
+	t.showToken = systray.AddMenuItem("接続情報を表示", "クライアントの設定に写すトークンとフィンガープリントを表示します")
+	t.renewToken = systray.AddMenuItem("トークンを再発行", "新しいトークンを発行します。古いトークンは直ちに使えなくなります")
 	systray.AddSeparator()
 	t.exit = systray.AddMenuItem("終了", "停止してトレイから消えます")
 	t.mu.Lock()
@@ -58,10 +68,59 @@ func (t *tray) loop() {
 				}
 				return err
 			})
+		case <-t.showToken.ClickedCh:
+			go t.showConnection()
+		case <-t.renewToken.ClickedCh:
+			go t.renew()
 		case <-t.exit.ClickedCh:
 			go t.quit()
 		}
 	}
+}
+
+func message(text string, flags uint32) int32 {
+	r, _ := windows.MessageBox(0, ptr(text), ptr("tque server"), flags|windows.MB_SETFOREGROUND|windows.MB_TOPMOST)
+	return r
+}
+
+// connection is the text for the clients' config.json (§8.4).
+func (t *tray) connection(token string, id serverdir.Identity) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "token: %s\nfingerprint: %s\n", token, id.Fingerprint)
+	if addrs := t.ctl.Snapshot().Addrs; len(addrs) > 0 {
+		fmt.Fprintf(&b, "待受: %s\n", strings.Join(addrs, ", "))
+	}
+	b.WriteString("\n各クライアントの ~/.tque/config.json の servers に写してください。Ctrl+C でこの画面の全文をコピーできます。")
+	return b.String()
+}
+
+func (t *tray) showConnection() {
+	id, err := serverdir.Load(t.stateDir)
+	if err != nil {
+		message("接続情報がありません。サーバーを一度開始してください。\n"+err.Error(), windows.MB_ICONERROR)
+		return
+	}
+	message(t.connection(id.Token, id), windows.MB_OK|windows.MB_ICONINFORMATION)
+}
+
+func (t *tray) renew() {
+	id, err := serverdir.Load(t.stateDir)
+	if err != nil {
+		message("接続情報がありません。サーバーを一度開始してください。\n"+err.Error(), windows.MB_ICONERROR)
+		return
+	}
+	if message("トークンを再発行します。古いトークンは直ちに使えなくなり、すべてのクライアントの設定を書き直す必要があります。続けますか。",
+		windows.MB_YESNO|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2) != idYes {
+		return
+	}
+	tok, err := serverdir.RenewToken(t.stateDir)
+	if err != nil {
+		t.log.Printf("token renewal failed: %v", err)
+		message("トークンの再発行に失敗しました。\n"+err.Error(), windows.MB_ICONERROR)
+		return
+	}
+	t.log.Printf("token renewed")
+	message("トークンを再発行しました。\n\n"+t.connection(tok, id), windows.MB_OK|windows.MB_ICONINFORMATION)
 }
 
 func (t *tray) run(what string, f func() error) {

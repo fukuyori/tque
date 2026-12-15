@@ -21,15 +21,13 @@ if ($Sign) {
 & (Join-Path $PSScriptRoot 'build-release.ps1') -OS windows -Arch $Arch
 $stage = Join-Path $repo ('dist/installer-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-Copy-Item -LiteralPath (Join-Path $repo "dist/tque-windows-$Arch.exe") -Destination (Join-Path $stage 'tque.exe')
+# The installer is for the server PC only; clients use the release binaries.
 Copy-Item -LiteralPath (Join-Path $repo "dist/tque-server-windows-$Arch.exe") -Destination (Join-Path $stage 'tque-server.exe')
 foreach ($file in @('LICENSE','README.md','README.ja.md','CHANGELOG.md')) { Copy-Item -LiteralPath (Join-Path $repo $file) -Destination $stage }
 $docsStage = Join-Path $stage 'docs'
 New-Item -ItemType Directory -Path $docsStage | Out-Null
 foreach ($file in @('user-manual.md','user-manual.ja.md')) { Copy-Item -LiteralPath (Join-Path $repo "docs/$file") -Destination $docsStage }
-& (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses') -BinaryPath (Join-Path $stage 'tque.exe') -OS windows -Arch $Arch
-# The server links more modules (SQLite, systray); collect them separately.
-& (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses-server') -BinaryPath (Join-Path $stage 'tque-server.exe') -OS windows -Arch $Arch
+& (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses') -BinaryPath (Join-Path $stage 'tque-server.exe') -OS windows -Arch $Arch
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 $output = Join-Path $repo 'dist'
 $arguments = @('/Qp',"/DAppVersion=$version","/DTargetArch=$Arch","/DStageDir=$stage","/DOutputPath=$output")
@@ -42,7 +40,7 @@ try {
         $env:TQUE_SIGN_MACHINE_STORE = if ($MachineCertificateStore) { '1' } else { '0' }
         $env:TQUE_SIGN_CERT_SELECTOR = $CertificateSelector
         $helper = Join-Path $PSScriptRoot 'sign-file.ps1'
-        foreach ($exe in @('tque.exe','tque-server.exe')) {
+        foreach ($exe in @('tque-server.exe')) {
             & $helper -Path (Join-Path $stage $exe)
             if ($LASTEXITCODE -ne 0) { throw "Executable signing failed: $exe" }
         }
@@ -56,7 +54,7 @@ try {
     & $ISCCPath @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation/signing failed' }
     if ($Sign) {
-        & $SignToolPath verify /q /pa (Join-Path $output "tque-$version-windows-$Arch-setup.exe")
+        & $SignToolPath verify /q /pa (Join-Path $output "tque-server-$version-windows-$Arch-setup.exe")
         if ($LASTEXITCODE -ne 0) { throw 'Installer signature verification failed' }
     }
 } finally {

@@ -138,7 +138,7 @@ func main() {
 	ctl := server.NewController(cfg)
 	// Reread config.json at every start, so stop and start applies edits.
 	ctl.Load = func() (server.Config, error) { return loadConfig(stateDir, log.Printf) }
-	t := &tray{ctl: ctl, log: log}
+	t := &tray{ctl: ctl, log: log, stateDir: stateDir}
 	ctl.OnChange = func(server.Snapshot) { t.refresh() }
 	go func() {
 		windows.WaitForSingleObject(quitEvent, windows.INFINITE)

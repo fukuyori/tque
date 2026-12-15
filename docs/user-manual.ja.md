@@ -25,7 +25,7 @@ tqueは、ターミナルで使うタスク管理アプリです。コマンド�
 
 ## 起動する
 
-実行ファイルはWindows、macOS、Linux向けです。OSとCPUに合うものを使用してください。`amd64`はx64、`arm64`はARM64向けです。実行時にGoや外部データベースは必要ありません。サーバー（`tque-server.exe`）はWindows専用で、Windowsインストーラーにだけ含まれます。macOS・Linuxで使う場合も、接続先のサーバーはWindows PCです。ビルド方法・ActionsのZIP取得方法は[README](../README.ja.md)、OSごとの検証状況は[実装・検証記録](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md)を参照してください。
+実行ファイルはWindows、macOS、Linux向けです。OSとCPUに合うものを使用してください。`amd64`はx64、`arm64`はARM64向けです。実行時にGoや外部データベースは必要ありません。サーバー（`tque-server.exe`）はWindows専用で、Windowsインストーラーにだけ含まれます。インストーラーはサーバーPC用で、`tque.exe` は含みません。サーバーPCでも、`tque.exe` はZIPのものを置いて使います。macOS・Linuxで使う場合も、接続先のサーバーはWindows PCです。ビルド方法・ActionsのZIP取得方法は[README](../README.ja.md)、OSごとの検証状況は[実装・検証記録](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md)を参照してください。
 
 WindowsのPowerShellで、カレントディレクトリにある実行ファイルを起動する例です。
 
@@ -232,7 +232,6 @@ CLIや別のTUI（他のPCを含む）で行った変更は、TUIに自動で反
 | `tque request 要求ID` | 結果不明になった操作の処理状態を確認 |
 | `tque export [ファイル]` | 全タスクを`ls --json`と同じ形式で出力 |
 | `tque import フォルダ` | 0.9以前のデータを空のサーバーへ取り込む |
-| `tque token show` / `tque token renew` | トークンとフィンガープリントの表示・再発行（サーバーPCでのみ） |
 
 CLIの削除には対話確認がありません。実行前に`ls --all --tree`で対象を確認してください。子を持つタスクの削除には`--cascade`が必要です。削除範囲外からの依存がある場合は、`--cascade`を指定しても削除できません。
 
@@ -415,8 +414,9 @@ tque ls --all --blocked
 
 ### サーバーPCを用意する
 
-1. Windowsインストーラーで「Make this PC the tque server」を選んでインストールします。ログオン時に`tque-server`が起動するよう登録され、インストール後に起動します。
-2. 通知領域（タスクトレイ）にtqueのアイコンが表示されます。右クリックでメニューを開きます。
+1. Windowsインストーラーでインストールします。ログオン時に`tque-server`が起動するよう登録され、インストール後に起動します。インストーラーは`tque.exe`を含まず、PATHも変更しません。
+2. サーバーPCでもタスクを使う場合は、ZIPの`tque.exe`を任意の場所に置きます。
+3. 通知領域（タスクトレイ）にtqueのアイコンが表示されます。右クリックでメニューを開きます。
 
 | メニュー | 動作 |
 | --- | --- |
@@ -424,6 +424,8 @@ tque ls --all --blocked
 | 開始 | DBを開き、待受を開始する |
 | 停止 | 新しい要求の受付を止め、処理中の処理が終わってからDBを閉じる。アイコンは残る |
 | 今すぐバックアップ | バックアップを作成する |
+| 接続情報を表示 | トークンとフィンガープリントを表示する |
+| トークンを再発行 | 確認後にトークンを再発行する |
 | 終了 | 停止してアイコンを消す |
 
 停止は最大30秒待ちます。それまでに処理が終わらない場合は「失敗（DBは開いたまま。置き換え不可）」と表示します。残りの処理が終わると自動で「停止済み」になります。
@@ -449,11 +451,7 @@ tque ls --all --blocked
 
 ポートを省略した場合は8766を使います。Windowsのファイアウォールで、このポートへの受信を許可してください。
 
-次に、サーバーPCで接続情報を表示します。
-
-```text
-tque token show
-```
+次に、サーバーPCのトレイで「接続情報を表示」を選びます。表示された画面でCtrl+Cを押すと、全文をコピーできます。
 
 表示された`token`と`fingerprint`を、各クライアントPCの`~/.tque/config.json`へ手作業で写します。
 
@@ -463,8 +461,8 @@ tque token show
   "servers": {
     "office": {
       "url": "https://desktop-pc:8766",
-      "token": "token show で表示された値",
-      "fingerprint": "sha256:token show で表示された値"
+      "token": "接続情報を表示 で表示された値",
+      "fingerprint": "sha256:接続情報を表示 で表示された値"
     }
   }
 }
@@ -477,11 +475,7 @@ tque token show
 
 ### トークンを再発行する
 
-トークンが漏れた場合や、PCを紛失した場合は、サーバーPCで次を実行します。
-
-```text
-tque token renew
-```
+トークンが漏れた場合や、PCを紛失した場合は、サーバーPCのトレイで「トークンを再発行」を選び、確認の画面で「はい」を選びます。
 
 古いトークンは直ちに使えなくなります。表示された新しいトークンを、残りの全クライアントの設定に書き直してください。トークンは全PC共通なので、特定のPCだけを使えなくすることはできません。
 

@@ -23,7 +23,7 @@ Version 1.0.0 changes how data is stored. Data from 0.9 and earlier is not carri
 
 ## Starting tque
 
-Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server (`tque-server.exe`) runs on Windows only and ships only in the Windows installer; macOS and Linux clients connect to a Windows server PC. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
+Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server (`tque-server.exe`) runs on Windows only and ships only in the Windows installer. The installer is for the server PC and does not contain `tque.exe`; on the server PC too, use `tque.exe` from the ZIP. macOS and Linux clients connect to a Windows server PC. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
 
 After extracting a ZIP, open a terminal in the directory containing the executable.
 
@@ -230,7 +230,6 @@ When the server cannot be reached, the header shows “接続断” (disconnecte
 | tque request REQUEST-ID | Check a request whose result was unknown |
 | tque export [FILE] | Write all tasks in the `ls --json` format |
 | tque import FOLDER | Import data from 0.9 and earlier into an empty server |
-| tque token show / tque token renew | Show or renew the token and fingerprint (server PC only) |
 
 CLI deletion has no interactive confirmation. Check `ls --all --tree` before deleting. A task with children requires `--cascade`. Dependencies from outside the deletion set prevent deletion even with `--cascade`.
 
@@ -414,8 +413,9 @@ Server PC (Windows)                          ├─ tque-server ── SQLite (d
 
 ### Preparing the server PC
 
-1. Run the Windows installer and select “Make this PC the tque server”. `tque-server` is registered to start at logon and starts after installation.
-2. A tque icon appears in the notification area. Right-click it to open the menu.
+1. Run the Windows installer. `tque-server` is registered to start at logon and starts after installation. The installer does not contain `tque.exe` and does not change PATH.
+2. To use tasks on the server PC as well, place `tque.exe` from the ZIP anywhere you like.
+3. A tque icon appears in the notification area. Right-click it to open the menu.
 
 | Menu item | Action |
 | --- | --- |
@@ -423,6 +423,8 @@ Server PC (Windows)                          ├─ tque-server ── SQLite (d
 | 開始 (start) | Opens the database and starts listening |
 | 停止 (stop) | Stops accepting requests, waits for work in progress, then closes the database. The icon stays |
 | 今すぐバックアップ (back up now) | Creates a backup |
+| 接続情報を表示 (show connection details) | Shows the token and fingerprint |
+| トークンを再発行 (renew token) | Renews the token after confirmation |
 | 終了 (quit) | Stops the server and removes the icon |
 
 Stopping waits up to 30 seconds. If work is still running, the state becomes 失敗 with “DBは開いたまま。置き換え不可” (database still open; do not replace it). It changes to 停止済み by itself when the work finishes.
@@ -448,11 +450,7 @@ To accept connections from other PCs, enable the TLS listener on the server PC. 
 
 Port 8766 is used when the port is omitted. Allow inbound connections to this port in Windows Firewall.
 
-Next, show the connection details on the server PC:
-
-```text
-tque token show
-```
+Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. Press Ctrl+C in the displayed box to copy all of its text.
 
 Copy the displayed `token` and `fingerprint` by hand into `~/.tque/config.json` on each client PC:
 
@@ -462,8 +460,8 @@ Copy the displayed `token` and `fingerprint` by hand into `~/.tque/config.json` 
   "servers": {
     "office": {
       "url": "https://desktop-pc:8766",
-      "token": "value shown by token show",
-      "fingerprint": "sha256:value shown by token show"
+      "token": "value shown by 接続情報を表示",
+      "fingerprint": "sha256:value shown by 接続情報を表示"
     }
   }
 }
@@ -476,11 +474,7 @@ Copy the displayed `token` and `fingerprint` by hand into `~/.tque/config.json` 
 
 ### Renewing the token
 
-If the token leaks or a PC is lost, run this on the server PC:
-
-```text
-tque token renew
-```
+If the token leaks or a PC is lost, choose トークンを再発行 (renew token) in the tray on the server PC and confirm with Yes.
 
 The old token stops working immediately. Put the new token into the configuration of every remaining client. The token is shared by all PCs, so a single PC cannot be revoked on its own.
 

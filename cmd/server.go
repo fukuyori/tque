@@ -13,7 +13,6 @@ import (
 	"tque/internal/engine"
 	"tque/internal/legacyimport"
 	"tque/internal/model"
-	"tque/internal/serverdir"
 )
 
 func exactArgs(n int, msg string) cobra.PositionalArgs {
@@ -121,36 +120,4 @@ func addServerCommands(root *cobra.Command, o Options, service func() (backend.S
 	}
 	root.AddCommand(imp)
 
-	token := &cobra.Command{Use: "token", Short: "接続情報（トークンとフィンガープリント）の表示・再発行。サーバーPCでのみ動作"}
-	show := &cobra.Command{Use: "show", Short: "トークンとフィンガープリントを表示", Args: exactArgs(0, "token show takes no arguments")}
-	show.RunE = func(c *cobra.Command, _ []string) error {
-		dir, err := o.ServerDir()
-		if err != nil {
-			return err
-		}
-		id, err := serverdir.Load(dir)
-		if err != nil {
-			return model.Err("NotFound", "no tque server has been set up on this PC (%v)", err)
-		}
-		_, err = fmt.Fprintf(c.OutOrStdout(), "token: %s\nfingerprint: %s\n", id.Token, id.Fingerprint)
-		return err
-	}
-	renew := &cobra.Command{Use: "renew", Short: "トークンを再発行（古いトークンは直ちに無効）", Args: exactArgs(0, "token renew takes no arguments")}
-	renew.RunE = func(c *cobra.Command, _ []string) error {
-		dir, err := o.ServerDir()
-		if err != nil {
-			return err
-		}
-		if _, err := serverdir.Load(dir); err != nil {
-			return model.Err("NotFound", "no tque server has been set up on this PC (%v)", err)
-		}
-		t, err := serverdir.RenewToken(dir)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintf(c.OutOrStdout(), "token: %s\n各クライアントの設定のtokenを更新してください\n", t)
-		return err
-	}
-	token.AddCommand(show, renew)
-	root.AddCommand(token)
 }

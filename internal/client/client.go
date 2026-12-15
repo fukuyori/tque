@@ -121,13 +121,13 @@ func check(t Target, u *url.URL) error {
 		}
 	case "https":
 		if t.Fingerprint == "" {
-			return model.Err("ConfigError", "no fingerprint configured for %s; copy it from `tque token show` on the server PC", t.URL)
+			return model.Err("ConfigError", "no fingerprint configured for %s; copy it from 接続情報を表示 in the tque server tray menu on the server PC", t.URL)
 		}
 	default:
 		return model.Err("ConfigError", "unsupported URL scheme %q", u.Scheme)
 	}
 	if t.Token == "" {
-		return model.Err("ConfigError", "no token configured for %s", t.URL)
+		return model.Err("ConfigError", "no token configured for %s; copy it from 接続情報を表示 in the tque server tray menu on the server PC", t.URL)
 	}
 	return nil
 }

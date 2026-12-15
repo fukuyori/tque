@@ -10,7 +10,7 @@
 - `LICENSE`: 著作権者は`fukuyori`。著作権年は実際の状況に合わせて確認する。依存ライブラリの著作権表示は変更しない。
 - `scripts/build-release.ps1` / `.sh`、`scripts/build-installer.ps1`、`installer/tque.iss`: 版番号を手動埋込みせずVERSIONを使用することを確認する。
 - ビルド後の`--version`、Inno SetupのAppVersion、配布ファイル名を確認する。
-- サーバーの確認: `tque-server.exe` の起動、トレイの表示、`--quit` の終了コード、クライアントとの版番号の一致、インストーラーの選択項目「Make this PC the tque server」（Runキーの登録・削除、更新時の停止と再起動）を確認する。
+- サーバーの確認: `tque-server.exe` の起動、トレイの表示、`--quit` の終了コード、クライアントとの版番号の一致、トレイの「接続情報を表示」「トークンを再発行」、サーバー専用インストーラー（Runキーの登録・アンインストール時の削除、更新時の停止と再起動）を確認する。
 - 対象OS/CPUのネイティブ実行、端末操作、署名、インストール・アンインストールを個別に確認する。
 - パッケージのthird-party-licensesとチェックサムを更新する。ZIPの`.zip.sha256`も照合する。コード署名とmacOS公証を混同しない。
 

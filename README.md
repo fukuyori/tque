@@ -82,7 +82,7 @@ Use `tque renumber 8 6` (or `i` in the TUI) to change display numbers. Deleted n
 - Incomplete dependencies produce a warning; they do not prevent editing or completion. Tasks referenced by dependencies outside the deletion set cannot be deleted.
 - `rm ID` deletes without a confirmation prompt. `rm ID --cascade` also deletes all descendants. There is no undo.
 - Exit codes: 0 success, 1 task/configuration/server error, 2 usage error, 3 result unknown, 4 cannot connect (nothing sent; safe to retry). For code 3, do not repeat the change; check the displayed request ID with `tque request REQUEST-ID`.
-- `tque export [FILE]` writes every task in the `ls --json` format. `tque token show` / `tque token renew` show or renew the connection token on the server PC.
+- `tque export [FILE]` writes every task in the `ls --json` format. The connection token is shown and renewed from the server's tray menu.
 
 ## TUI
 
@@ -127,8 +127,10 @@ Each change is saved individually. Update keys pressed during a save are ignored
 
 tque 1.0.0 keeps tasks in an SQLite database managed by `tque-server` on one Windows PC. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
 
-- On the server PC, select “Make this PC the tque server” in the Windows installer. The server starts at logon and lives in the notification area (start, stop, back up now, quit). Clients on that PC need no configuration.
-- To accept other PCs, set `listen_tls` (default port 8766) on the server PC, run `tque token show`, and copy the token and certificate fingerprint into each client's `~/.tque/config.json` under `servers`. Clients verify the pinned fingerprint and never send the token over plain HTTP to another PC.
+- The Windows installer is for the server only. Use it on the server PC to install `tque-server.exe`. The server starts at logon and lives in the notification area (start, stop, back up now, show connection details, renew token, quit).
+- On a PC where 0.9 or earlier was installed with the Windows installer, uninstall the old tque from Windows Settings → Apps → Installed apps before using 1.0.0. The old uninstaller removes the old `tque.exe` and the PATH entry it added. It does not delete the data folder of 0.9 and earlier, so you can still run `tque import` afterwards.
+- The client `tque` is the executable from the ZIP on every PC, including the server PC, and has the same features everywhere. Clients on the server PC need no configuration.
+- To accept other PCs, set `listen_tls` (default port 8766) on the server PC, choose 接続情報を表示 (show connection details) in the tray, and copy the token and certificate fingerprint into each client's `~/.tque/config.json` under `servers`. Clients verify the pinned fingerprint and never send the token over plain HTTP to another PC.
 - The server backs up the database at start, daily, and on demand, keeping 20 generations. Restoring is a manual file replacement while the server is stopped.
 - Every PC must run the same tque version.
 - Data from 0.9 and earlier is not migrated automatically; import it once with `tque import FOLDER`.
@@ -200,7 +202,7 @@ Distribution includes the project's [LICENSE](LICENSE), with `Copyright (c) 2026
 
 The [third-party module list](third-party-licenses/MODULES.txt) identifies the collected dependency versions. Original copyright notices and license texts are retained in the corresponding subdirectories. Package scripts collect these files again from the full module graph, including test/tool dependencies and licenses in subdirectories; this is broader than the modules linked into a particular executable.
 
-On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer contains `tque.exe` and `tque-server.exe`. With `-Sign`, it signs both executables, the installer, and the uninstaller. Set `CODESIGN_CERT` to the certificate subject name in your certificate store, matching wtmux's `signtool /n` convention. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`, also matching wtmux.
+On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer is for the server PC and contains only `tque-server.exe` (`dist/tque-server-<version>-windows-<arch>-setup.exe`). With `-Sign`, it signs `tque-server.exe`, the installer, and the uninstaller. Clients use the executables built by `build-release.ps1`. Set `CODESIGN_CERT` to the certificate subject name in your certificate store, matching wtmux's `signtool /n` convention. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`, also matching wtmux.
 
 ```powershell
 ./scripts/build-installer.ps1 -Sign
