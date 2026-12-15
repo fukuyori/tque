@@ -6,9 +6,9 @@
 
 ### 追加
 
-- Windowsのサーバー `tque-server` を追加。SQLiteのDBでタスクを管理し、通知領域に常駐する（開始・停止・今すぐバックアップ・終了）。ユーザーごとに1つだけ起動する。
+- Windowsのサーバー `tque-server` を追加。SQLiteのDBでタスクを管理し、通知領域に常駐する（開始・停止・再起動・今すぐバックアップ・終了）。再起動は設定を読み直す。ユーザーごとに1つだけ起動する。
 - Windows・macOS・LinuxのCLIとTUIが、サーバーへ接続して読み書きする。同じPCへは `127.0.0.1` の平文HTTP、LANへは自己署名証明書のTLS（`listen_tls`、既定のポート8766）で接続し、証明書は公開鍵のSHA-256（フィンガープリント）で照合する。共有トークンで認証する。
-- 設定項目 `server`・`servers`・`db_dir`・`listen`・`listen_tls`、オプション `--server`、環境変数 `TQUE_SERVER` を追加。
+- 設定項目 `server`・`servers`・`db_dir`・`listen`・`listen_tls`・`allow`・`deny`（`listen_tls` に接続できるPCの範囲。`deny` 優先）、オプション `--server`、環境変数 `TQUE_SERVER` を追加。
 - コマンド `tque request`（結果不明の要求の照会）、`tque export`（全タスクの出力）、`tque import`（0.9以前のデータの取り込み）を追加。クライアントはどのPCでも同じ機能を持つ。
 - 終了コード4（サーバーに接続できない。未送信のため再実行してよい）を追加。終了コード3は要求IDを表示する。
 - 要求IDによる二重適用の防止と、結果不明時の照会を追加。要求IDはDB世代と結び付け、DBをバックアップから戻した後は、戻す前の要求を実行せず「確認不能」とする。

@@ -167,3 +167,36 @@ func TestStartRereadsConfigAndBackupErrorsAreShown(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+// 再起動 stops, rereads the configuration and starts again; it is offered
+// only while running.
+func TestRestartRereadsConfig(t *testing.T) {
+	c := controller(t)
+	if err := c.Restart(); err != ErrBusy {
+		t.Fatal("restart while stopped", err)
+	}
+	base := c.Config
+	loads := 0
+	c.Load = func() (Config, error) { loads++; return base, nil }
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if s := c.Snapshot(); !s.CanRestart() {
+		t.Fatalf("%+v", s)
+	}
+	if err := c.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	if s := c.Snapshot(); s.State != Running || s.DBClosed || loads != 2 {
+		t.Fatalf("%+v loads=%d", s, loads)
+	}
+	// A bad configuration leaves the server stopped with the DB closed.
+	c.Load = func() (Config, error) { return Config{}, errors.New("bad config") }
+	if err := c.Restart(); err == nil {
+		t.Fatal("restart with a bad config")
+	}
+	if s := c.Snapshot(); s.State != Failed || !s.DBClosed || !s.CanStart() || s.CanRestart() {
+		t.Fatalf("%+v", s)
+	}
+	c.Quit()
+}

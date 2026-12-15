@@ -422,6 +422,7 @@ Server PC (Windows)                          ├─ tque-server ── SQLite (d
 | 状態 (status) | Shows the state (開始中 starting, 稼働中 running, 停止中 stopping, 停止済み stopped, 失敗 failed) and listening addresses |
 | 開始 (start) | Opens the database and starts listening |
 | 停止 (stop) | Stops accepting requests, waits for work in progress, then closes the database. The icon stays |
+| 再起動 (restart) | Available while running. Stops, rereads the configuration file, and starts again. If stopping fails, the server is not started |
 | 今すぐバックアップ (back up now) | Creates a backup |
 | 接続情報を表示 (show connection details) | Shows the token and fingerprint |
 | トークンを再発行 (renew token) | Renews the token after confirmation |
@@ -440,7 +441,7 @@ The server uses these folders. `%LOCALAPPDATA%\tque\server\`, a `db_dir` created
 
 ### Connecting from other PCs
 
-To accept connections from other PCs, enable the TLS listener on the server PC. Add `listen_tls` to the server PC's `~/.tque/config.json`, then stop and start the server from the tray.
+To accept connections from other PCs, enable the TLS listener on the server PC. Add `listen_tls` to the server PC's `~/.tque/config.json`, then choose 再起動 (restart) in the tray.
 
 ```json
 {
@@ -449,6 +450,22 @@ To accept connections from other PCs, enable the TLS listener on the server PC. 
 ```
 
 Port 8766 is used when the port is omitted. Allow inbound connections to this port in Windows Firewall.
+
+To limit which PCs may connect, add `allow` and `deny`:
+
+```json
+{
+  "listen_tls": "0.0.0.0:8766",
+  "allow": ["192.168.1.0/24"],
+  "deny": ["192.168.1.50"]
+}
+```
+
+- List address ranges (`192.168.1.0/24`) and single addresses (`192.168.1.50`), as many as needed. IPv6 is accepted.
+- A PC matching `deny` is refused (`deny` wins). With `allow`, only PCs matching `allow` are accepted. With only `deny`, every other PC is accepted.
+- A refused connection is closed before the TLS handshake, and its address is written to `server.log`. tque on a refused PC reports “cannot connect to the tque server” (exit code 4).
+- Connections from the same PC (`listen`) are not limited.
+- An empty list (`[]`) or a malformed address stops the server from starting.
 
 Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. Press Ctrl+C in the displayed box to copy all of its text.
 
@@ -491,13 +508,15 @@ On all operating systems the configuration path is `~/.tque/config.json`. `~` de
 | `db_dir` | Server | Database and backup folder. Default `%LOCALAPPDATA%\tque\db\` |
 | `listen` | Server | Local listener. Default `127.0.0.1:8765`. Loopback addresses only |
 | `listen_tls` | Server | TLS listener for the LAN. Disabled by default |
+| `allow` | Server | PCs that may connect to `listen_tls`. All when omitted |
+| `deny` | Server | PCs refused by `listen_tls`. Wins over `allow` |
 | `data_dir` | None | Data folder of 0.9 and earlier. Not used in 1.0.0; it may remain, but its value is still checked like other paths |
 
 Comments, unknown or duplicate keys, `null`, and empty paths are rejected. Environment variables such as `%USERPROFILE%` and `$HOME` are not expanded. Paths starting with `~/` are relative to the home directory; other relative paths are relative to the configuration file. In JSON, write a backslash twice (`"D:\\tque-db"`) or use `/`. An invalid configuration stops with an error.
 
 Do not set `db_dir` to a synchronized folder such as Dropbox.
 
-After editing the configuration, restart tque on clients; on the server PC, stop and start the server from the tray. TUI `r` does not reload configuration.
+After editing the configuration, restart tque on clients; on the server PC, choose 再起動 (restart) in the tray (stop and start works too). The server reads the configuration only when it starts. TUI `r` does not reload configuration.
 
 ### Importing data from earlier versions
 

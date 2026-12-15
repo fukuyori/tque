@@ -127,7 +127,7 @@ Each change is saved individually. Update keys pressed during a save are ignored
 
 tque 1.0.0 keeps tasks in an SQLite database managed by `tque-server` on one Windows PC. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
 
-- The Windows installer is for the server only. Use it on the server PC to install `tque-server.exe`. The server starts at logon and lives in the notification area (start, stop, back up now, show connection details, renew token, quit).
+- The Windows installer is for the server only. Use it on the server PC to install `tque-server.exe`. The server starts at logon and lives in the notification area (start, stop, restart, back up now, show connection details, renew token, quit).
 - On a PC where 0.9 or earlier was installed with the Windows installer, uninstall the old tque from Windows Settings → Apps → Installed apps before using 1.0.0. The old uninstaller removes the old `tque.exe` and the PATH entry it added. It does not delete the data folder of 0.9 and earlier, so you can still run `tque import` afterwards.
 - The client `tque` is the executable from the ZIP on every PC, including the server PC, and has the same features everywhere. Clients on the server PC need no configuration.
 - To accept other PCs, set `listen_tls` (default port 8766) on the server PC, choose 接続情報を表示 (show connection details) in the tray, and copy the token and certificate fingerprint into each client's `~/.tque/config.json` under `servers`. Clients verify the pinned fingerprint and never send the token over plain HTTP to another PC.
@@ -196,7 +196,7 @@ tque completion fish | source
 
 ## Other distribution scripts
 
-`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. The Bash equivalent accepts OS, architecture, and output directory as positional arguments. Existing local build defaults still use `dist`; CI specifies a temporary output directory explicitly.
+`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. On Windows it builds `tque.exe` and `tque-server.exe`; with `-Sign` it signs both (Windows only; the certificate is chosen by `CODESIGN_CERT` as for the installer below). The Bash equivalent accepts OS, architecture, and output directory as positional arguments. Existing local build defaults still use `dist`; CI specifies a temporary output directory explicitly.
 
 Distribution includes the project's [LICENSE](LICENSE), with `Copyright (c) 2026 fukuyori`. Packaging scripts reject missing or unresolved licensing information.
 

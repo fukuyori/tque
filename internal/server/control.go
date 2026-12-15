@@ -90,6 +90,9 @@ func (s Snapshot) CanStart() bool  { return s.State == Stopped || (s.State == Fa
 func (s Snapshot) CanStop() bool   { return s.State == Running || (s.State == Failed && !s.DBClosed) }
 func (s Snapshot) CanBackup() bool { return s.State == Running }
 
+// CanRestart tells whether 再起動 is enabled: only while running.
+func (s Snapshot) CanRestart() bool { return s.State == Running }
+
 // ErrBusy means the operation is not allowed in the current state.
 var ErrBusy = errors.New("not allowed in the current state")
 
@@ -179,6 +182,19 @@ func (c *Controller) finishStop(srv *Server, closed <-chan struct{}, err error) 
 	c.srv = nil
 	c.set(Stopped, true, nil)
 	return closed, nil
+}
+
+// Restart stops the server and starts it again, rereading the
+// configuration (Load). If the stop fails, the server is not started: the
+// state stays Failed as after Stop.
+func (c *Controller) Restart() error {
+	if !c.Snapshot().CanRestart() {
+		return ErrBusy
+	}
+	if _, err := c.Stop(); err != nil {
+		return err
+	}
+	return c.Start()
 }
 
 // Backup runs a backup now.

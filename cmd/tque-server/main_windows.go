@@ -164,7 +164,7 @@ func loadConfig(stateDir string, logf func(string, ...any)) (server.Config, erro
 			return server.Config{}, err
 		}
 	}
-	return server.Config{DBDir: dbDir, StateDir: stateDir, Listen: c.Listen, ListenTLS: c.ListenTLS,
+	return server.Config{DBDir: dbDir, StateDir: stateDir, Listen: c.Listen, ListenTLS: c.ListenTLS, Access: server.Access{Allow: c.Allow, Deny: c.Deny},
 		Version: strings.TrimSpace(version), Logf: logf}, nil
 }
 

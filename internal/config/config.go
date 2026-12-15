@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,6 +22,9 @@ type Config struct {
 	DBDir     string
 	Listen    string
 	ListenTLS string
+	// Allow and Deny limit the PCs that may connect to ListenTLS; Deny wins.
+	// Nil means not set.
+	Allow, Deny []netip.Prefix
 }
 
 // ServerEntry holds one server's address and credentials.
@@ -47,7 +51,7 @@ func Load(home string) (Config, error) {
 		return bad(err)
 	}
 	b = bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf})
-	if err := strictjson.Allowed(b, "data_dir", "server", "servers", "db_dir", "listen", "listen_tls"); err != nil {
+	if err := strictjson.Allowed(b, "data_dir", "server", "servers", "db_dir", "listen", "listen_tls", "allow", "deny"); err != nil {
 		return bad(err)
 	}
 	var data struct {
@@ -57,6 +61,8 @@ func Load(home string) (Config, error) {
 		DBDir     *string                `json:"db_dir"`
 		Listen    *string                `json:"listen"`
 		ListenTLS *string                `json:"listen_tls"`
+		Allow     *[]string              `json:"allow"`
+		Deny      *[]string              `json:"deny"`
 	}
 	if err := strictjson.Decode(b, &data); err != nil {
 		return bad(err)
@@ -76,6 +82,12 @@ func Load(home string) (Config, error) {
 	if data.ListenTLS != nil {
 		c.ListenTLS = strings.TrimSpace(*data.ListenTLS)
 	}
+	if c.Allow, err = prefixes("allow", data.Allow); err != nil {
+		return bad(err)
+	}
+	if c.Deny, err = prefixes("deny", data.Deny); err != nil {
+		return bad(err)
+	}
 	if data.DBDir != nil {
 		if c.DBDir, err = c.path(home, *data.DBDir); err != nil {
 			return bad(err)
@@ -88,6 +100,32 @@ func Load(home string) (Config, error) {
 		return bad(err)
 	}
 	return c, nil
+}
+
+// prefixes parses allow/deny: address ranges (192.168.1.0/24) and single
+// addresses (192.168.1.50), IPv4 or IPv6. An empty list is refused.
+func prefixes(key string, v *[]string) ([]netip.Prefix, error) {
+	if v == nil {
+		return nil, nil
+	}
+	if len(*v) == 0 {
+		return nil, model.Err("InvalidInput", "%s: empty list; omit the key instead", key)
+	}
+	out := make([]netip.Prefix, 0, len(*v))
+	for _, s := range *v {
+		s = strings.TrimSpace(s)
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(s)
+		if err != nil || a.Zone() != "" {
+			return nil, model.Err("InvalidInput", "%s: %q is not an address or address range", key, s)
+		}
+		a = a.Unmap()
+		out = append(out, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return out, nil
 }
 
 // path resolves a configured folder like data_dir.

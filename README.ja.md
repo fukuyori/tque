@@ -126,7 +126,7 @@ TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最�
 
 tque 1.0.0では、1台のWindows PCで動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
 
-- Windowsインストーラーはサーバー専用です。サーバーPCでだけ使い、`tque-server.exe` を導入します。サーバーはログオン時に起動し、通知領域（タスクトレイ）に常駐します（開始・停止・今すぐバックアップ・接続情報を表示・トークンを再発行・終了）。
+- Windowsインストーラーはサーバー専用です。サーバーPCでだけ使い、`tque-server.exe` を導入します。サーバーはログオン時に起動し、通知領域（タスクトレイ）に常駐します（開始・停止・再起動・今すぐバックアップ・接続情報を表示・トークンを再発行・終了）。
 - 0.9以前をWindowsインストーラーで導入したPCでは、1.0.0を使う前に、Windowsの「設定 → アプリ → インストールされているアプリ」から旧版のtqueをアンインストールしてください。旧版のアンインストーラーが、旧版の `tque.exe` と、旧版が追加したPATHの項目を削除します。0.9以前のデータのフォルダは削除しないので、アンインストール後に `tque import` で取り込めます。
 - クライアント `tque` は、サーバーPCを含むすべてのPCで、ZIPの実行ファイルを置いて使います。どのPCでも同じ機能です。サーバーPCのクライアントは設定不要です。
 - 他のPCから接続する場合は、サーバーPCで `listen_tls`（既定のポートは8766）を設定し、トレイの「接続情報を表示」で表示したトークンと証明書のフィンガープリントを、各クライアントの `~/.tque/config.json` の `servers` に写します。クライアントはフィンガープリントで証明書を照合し、他のPCへ平文HTTPでトークンを送りません。
@@ -193,7 +193,7 @@ tque completion fish | source
 
 ## 配布用スクリプト
 
-`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。クロスビルド成功は対象OSでの実行確認を意味しません。
+`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。Windowsでは`tque.exe`と`tque-server.exe`を作ります。`build-release.ps1 -Sign`を付けると、この2つに署名します（Windowsのみ。証明書の指定は下記のインストーラーと同じ`CODESIGN_CERT`）。クロスビルド成功は対象OSでの実行確認を意味しません。
 
 配布物には`Copyright (c) 2026 fukuyori`を記載した本体の[LICENSE](LICENSE)を同梱します。パッケージ作成スクリプトはLICENSEの欠落や未確定のプレースホルダーを検査します。
 

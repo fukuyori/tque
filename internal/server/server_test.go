@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -128,4 +129,64 @@ func TestStopThenNotSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s2.Stop(5 * time.Second)
+}
+
+// allow/deny limit the PCs that may use the LAN listener; deny wins, and the
+// loopback listener is never limited.
+func TestAllowAndDenyLimitTheLANListener(t *testing.T) {
+	cases := []struct {
+		name   string
+		access server.Access
+		ok     bool
+	}{
+		{"none", server.Access{}, true},
+		{"allowed", server.Access{Allow: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}, true},
+		{"not allowed", server.Access{Allow: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}}, false},
+		{"denied", server.Access{Deny: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}, false},
+		{"deny wins", server.Access{Allow: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}, Deny: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			cfg := server.Config{DBDir: filepath.Join(root, "db"), StateDir: filepath.Join(root, "server"),
+				Listen: "127.0.0.1:0", ListenTLS: "127.0.0.1:0", Access: tc.access, Version: "1.0.0", Logf: t.Logf}
+			s, err := server.Start(context.Background(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Stop(5 * time.Second)
+			id, _ := serverdir.Load(cfg.StateDir)
+			lan, _ := client.New(client.Target{URL: "https://" + s.Addrs()[1], Token: id.Token, Fingerprint: id.Fingerprint}, "1.0.0")
+			_, err = lan.Status(context.Background())
+			if (err == nil) != tc.ok {
+				t.Fatal(err)
+			}
+			var ns *client.NotSentError
+			if err != nil && !errors.As(err, &ns) {
+				t.Fatal("refusal must look like not sent", err)
+			}
+			local, _ := client.New(client.Target{URL: "http://" + s.Addrs()[0], Token: id.Token}, "1.0.0")
+			if _, err := local.Status(context.Background()); err != nil {
+				t.Fatal("loopback limited", err)
+			}
+		})
+	}
+}
+
+func TestAccessPermits(t *testing.T) {
+	a := server.Access{
+		Allow: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("fd00::/8")},
+		Deny:  []netip.Prefix{netip.MustParsePrefix("192.168.1.50/32")},
+	}
+	for addr, want := range map[string]bool{
+		"192.168.1.10": true, "192.168.1.50": false, "192.168.2.1": false,
+		"::ffff:192.168.1.10": true, "fd00::1": true, "fe80::1": false,
+	} {
+		if got := a.Permits(netip.MustParseAddr(addr)); got != want {
+			t.Error(addr, got)
+		}
+	}
+	if !(server.Access{Deny: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}).Permits(netip.MustParseAddr("192.168.1.1")) {
+		t.Error("deny only must accept the rest")
+	}
 }

@@ -62,7 +62,9 @@ func collect(binary, out, targetOS, arch string) error {
 	if settings["-tags"] != "" {
 		return fmt.Errorf("custom build tags are not supported")
 	}
-	cmd := exec.Command("go", "list", "-mod=readonly", "-deps", "-json", ".")
+	// List the dependencies of the binary's own main package (tque or
+	// tque/cmd/tque-server), so that either binary can be verified.
+	cmd := exec.Command("go", "list", "-mod=readonly", "-deps", "-json", info.Path)
 	cmd.Env = os.Environ()
 	for _, entry := range []string{"GOOS=" + targetOS, "GOARCH=" + arch, "CGO_ENABLED=0"} {
 		key := strings.SplitN(entry, "=", 2)[0] + "="

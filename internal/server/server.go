@@ -32,9 +32,11 @@ type Config struct {
 	StateDir  string // token, certificate, key, server-state.json
 	Listen    string // loopback plain HTTP, e.g. 127.0.0.1:8765
 	ListenTLS string // optional LAN TLS, e.g. 0.0.0.0:8766
-	Version   string
-	Logf      func(format string, args ...any)
-	Now       func() time.Time
+	// Access limits the PCs that may connect to ListenTLS (allow/deny).
+	Access  Access
+	Version string
+	Logf    func(format string, args ...any)
+	Now     func() time.Time
 	// BackupEvery is the interval of scheduled backups (default 24h).
 	BackupEvery time.Duration
 	// OnBackup is told the result of the start-up and scheduled backups, so
@@ -202,6 +204,7 @@ func Start(ctx context.Context, cfg Config) (s *Server, err error) {
 			ln.Close()
 			return nil, err
 		}
+		tln = limitListener{Listener: tln, access: cfg.Access, logf: cfg.logf}
 		listeners = append(listeners, tls.NewListener(tln, &tls.Config{Certificates: []tls.Certificate{id.Cert}, MinVersion: tls.VersionTLS12}))
 	}
 	for _, l := range listeners {

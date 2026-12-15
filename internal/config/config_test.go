@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -40,6 +41,39 @@ func TestConfig(t *testing.T) {
 			if _, e := Load(home); e == nil {
 				t.Fatal(b)
 			}
+		}
+	}
+}
+
+func TestAllowDeny(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".tque")
+	if e := os.Mkdir(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	path := filepath.Join(dir, "config.json")
+	write := func(b string) {
+		if e := os.WriteFile(path, []byte(b), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	write(`{"allow":["192.168.1.0/24","10.0.0.5","fd00::/8","192.168.2.9/24"],"deny":["192.168.1.50"]}`)
+	c, e := Load(home)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got := fmt.Sprint(c.Allow, c.Deny)
+	if got != "[192.168.1.0/24 10.0.0.5/32 fd00::/8 192.168.2.0/24] [192.168.1.50/32]" {
+		t.Fatal(got)
+	}
+	write(`{}`)
+	if c, e := Load(home); e != nil || c.Allow != nil || c.Deny != nil {
+		t.Fatal(c, e)
+	}
+	for _, b := range []string{`{"allow":[]}`, `{"deny":[]}`, `{"allow":["192.168.1.0/33"]}`, `{"allow":["host.local"]}`, `{"deny":[""]}`, `{"allow":"192.168.1.0/24"}`, `{"allow":null}`, `{"deny":["fe80::1%eth0"]}`} {
+		write(b)
+		if _, e := Load(home); e == nil {
+			t.Fatal("accepted", b)
 		}
 	}
 }

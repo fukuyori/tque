@@ -24,7 +24,7 @@ type tray struct {
 
 	once                              sync.Once
 	status, start, stop, backup, exit *systray.MenuItem
-	showToken, renewToken             *systray.MenuItem
+	restart, showToken, renewToken    *systray.MenuItem
 	mu                                sync.Mutex
 	ready_                            bool
 	note                              string
@@ -38,6 +38,7 @@ func (t *tray) ready() {
 	systray.AddSeparator()
 	t.start = systray.AddMenuItem("開始", "DBを開き、待受を開始します")
 	t.stop = systray.AddMenuItem("停止", "受付を止め、処理の完了を待ってDBを閉じます")
+	t.restart = systray.AddMenuItem("再起動", "停止して、設定を読み直して開始します")
 	t.backup = systray.AddMenuItem("今すぐバックアップ", "DBのバックアップを作成します")
 	systray.AddSeparator()
 	t.showToken = systray.AddMenuItem("接続情報を表示", "クライアントの設定に写すトークンとフィンガープリントを表示します")
@@ -59,6 +60,8 @@ func (t *tray) loop() {
 			go t.run("start", func() error { return t.ctl.Start() })
 		case <-t.stop.ClickedCh:
 			go t.run("stop", func() error { _, err := t.ctl.Stop(); return err })
+		case <-t.restart.ClickedCh:
+			go t.run("restart", func() error { return t.ctl.Restart() })
 		case <-t.backup.ClickedCh:
 			go t.run("backup", func() error {
 				p, err := t.ctl.Backup()
@@ -174,6 +177,7 @@ func (t *tray) refresh() {
 	systray.SetTooltip(truncate(tip, 120))
 	enable(t.start, s.CanStart())
 	enable(t.stop, s.CanStop())
+	enable(t.restart, s.CanRestart())
 	enable(t.backup, s.CanBackup())
 }
 
