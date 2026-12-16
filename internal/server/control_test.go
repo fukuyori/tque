@@ -94,6 +94,25 @@ func TestControllerStartFailureAllowsRetry(t *testing.T) {
 	_ = context.Background()
 }
 
+// No start may follow a quit: a restart that stopped just before the quit
+// must not open the database again.
+func TestNoStartAfterQuit(t *testing.T) {
+	c := controller(t)
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	c.Quit() // finds the server stopped, as between a restart's stop and start
+	if err := c.Start(); err != ErrBusy {
+		t.Fatalf("start after quit: %v", err)
+	}
+	if s := c.Snapshot(); s.State != Stopped {
+		t.Fatalf("%+v", s)
+	}
+}
+
 // A retried stop that returns after the server was already reported stopped
 // and a new server started must not touch the new one (§9.1).
 func TestStaleStopLeavesNewServerAlone(t *testing.T) {
@@ -158,7 +177,9 @@ func TestStartRereadsConfigAndBackupErrorsAreShown(t *testing.T) {
 	if s := c.Snapshot(); s.BackupErr != nil {
 		t.Fatal("backup error not cleared by a success", s.BackupErr)
 	}
-	c.Quit()
+	if _, err := c.Stop(); err != nil { // not Quit: no start may follow a quit
+		t.Fatal(err)
+	}
 	c.Load = func() (Config, error) { return Config{}, errors.New("bad config") }
 	if err := c.Start(); err == nil {
 		t.Fatal("start with a bad config")

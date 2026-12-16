@@ -437,7 +437,7 @@ tque ls --all --blocked
 
 | 場所 | 内容 |
 | --- | --- |
-| `%LOCALAPPDATA%\tque\server\` | `token`（共有トークン）、`server.crt`・`server.key`（自己署名証明書と秘密鍵）、`server-state.json`（DB世代と最大使用番号）、`server.log`（ログ。90日より古い行は、サーバーの起動時と1日1回削除する） |
+| `%LOCALAPPDATA%\tque\server\` | `token`（共有トークン）、`server.crt`・`server.key`（自己署名証明書と秘密鍵）、`server-state.json`（DB世代と最大使用番号）、`server.log`（ログ。90日より古い行は、サーバーの起動時と、前回の削除から24時間以上たった後に次の行を書くときに削除する） |
 | `db_dir`（既定は`%LOCALAPPDATA%\tque\db\`） | `tque.db`（DB）、`backup\`（バックアップ） |
 
 ### 他のPCから接続する
@@ -482,10 +482,10 @@ tque ls --all --blocked
    Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule
    ```
 
-4. `Action`が`Allow`の規則がなければ、許可の規則を作ります。`-LocalPort`は`listen_tls`のポートに合わせます。ネットワークの種類が「プライベート」なら、`-Profile Private`だけでかまいません。
+4. `Action`が`Allow`の規則がなければ、許可の規則を作ります。`-LocalPort`は`listen_tls`のポートに合わせます。下の例はプライベート ネットワークだけを許可します。ネットワークの種類が「パブリック」のLANで接続を受け付ける必要がある場合に限り、`-Profile Private,Public`とします（その場合は`allow`で接続できるPCを絞ることを勧めます）。
 
    ```powershell
-   New-NetFirewallRule -DisplayName "tque server (TLS)" -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8766 -Action Allow -Profile Private,Public
+   New-NetFirewallRule -DisplayName "tque server (TLS)" -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8766 -Action Allow -Profile Private
    ```
 
 5. 他のPCで`tque ls`を実行し、接続できることを確認します。
@@ -503,7 +503,7 @@ tque ls --all --blocked
 - 範囲（`192.168.1.0/24`）と1台のアドレス（`192.168.1.50`）を、配列にいくつでも書けます。IPv6も書けます。
 - `deny`に当てはまるPCは拒否します（`deny`が優先）。`allow`がある場合は、`allow`に当てはまるPCだけを受け付けます。`deny`だけを書いた場合は、それ以外をすべて受け付けます。
 - 拒否したPCからの接続は、暗号化のやり取りの前に切断し、`server.log`に接続元のアドレスを記録します。拒否されたPCのtqueは「cannot connect to the tque server」（終了コード4）になります。
-- 同じPCからの接続（`listen`）には適用しません。サーバーPC上の`tque`は、設定なしでは`listen`（`127.0.0.1:8765`）に接続するので、`allow`に`127.0.0.1`を書かなくても使えます。`allow`と`deny`が効くのは`listen_tls`への接続だけです。サーバーPC上から`https://127.0.0.1:8766`など`listen_tls`へ接続する場合は、`127.0.0.1`も`allow`の対象になり、`allow`に含めなければ拒否します。
+- 同じPCからの接続（`listen`）には適用しません。サーバーPC上の`tque`は、設定なしでは`listen`（`127.0.0.1:8765`）に接続するので、`allow`に`127.0.0.1`を書かなくても使えます。`allow`と`deny`が効くのは`listen_tls`への接続だけです。サーバーPC上から`https://127.0.0.1:8766`など`listen_tls`へ接続する場合は、`127.0.0.1`も判定の対象になります。`allow`を書いている場合は、`allow`に`127.0.0.1`を含めなければ拒否します（`allow`を書いていなければ、`deny`に当てはまらない限り受け付けます）。
 - 空の配列（`[]`）や、アドレスの形式の誤りがあると、サーバーは開始しません。
 
 次に、サーバーPCのトレイで「接続情報を表示」を選びます。表示された画面でCtrl+Cを押すと、全文をコピーできます。
@@ -565,7 +565,8 @@ tque ls --all --blocked
 2. 旧データを更新したことがある各PCで、旧版のtqueを1回起動して終了します。そのPCに残っている未完了の保存を完了させるためです。
 3. Dropboxなどで、全PCの同期が終わったことを確認します。
 4. 全PCを1.0.0に更新し、サーバーを用意します。
-5. 次を実行します。
+5. サーバーが起動していて、すでにタスクを書き込んだことがある場合（テストで使った場合など）は、トレイで「停止」を選び、`db_dir`の`tque.db`を別の名前に変えてから、「開始」を選びます。空のDBが作られます。
+6. サーバーが起動していることを確認します。取り込みはサーバーが起動している状態で行います。トレイの状態が「稼働中」でなければ「開始」を選びます（サーバーを終了していた場合は、`tque-server.exe`を起動します）。そのうえで、次を実行します。
 
 ```text
 tque import "D:/Dropbox/tque"
@@ -575,7 +576,7 @@ tque import "D:/Dropbox/tque"
 
 - 取り込めるのは、一度も書き込みや取り込みをしていないサーバーだけです（`AlreadyInitialized`）。タスクをすべて削除したサーバーも取り込み対象になりません。
 - 次の場合は取り込みません。旧版のtqueで修復してから再実行してください。分割ファイルが欠けている（`IncompleteData`）、表示番号が重複している（分割形式は`DuplicateIDs`、単一ファイル形式は`CorruptData`）、このPCに未完了の保存の記録がある（`RecoveryPending`）、読み込み中にファイルが変わった（`DataChanged`）。
-- 取り込み直す場合は、全クライアントの使用を止め、トレイで停止し、`db_dir`の`tque.db`を削除してから開始し、もう一度`import`を実行します。
+- 取り込み直す場合は、全クライアントの使用を止め、トレイで停止し、`db_dir`の`tque.db`を別の名前に変えてから開始し、もう一度`import`を実行します。
 - 旧版のtqueが残っていると、旧データを直接更新できてしまい、サーバーのデータと食い違います。全PCを同時に更新してください。
 
 ## バックアップと復旧

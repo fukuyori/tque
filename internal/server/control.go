@@ -51,6 +51,9 @@ type Controller struct {
 	backupErr error
 	srv       *Server
 	cancel    context.CancelFunc
+	// quitting is set by Quit and never cleared: no start may follow a quit
+	// (a restart that stopped just before the quit must not start again).
+	quitting bool
 }
 
 // NewController returns a stopped controller.
@@ -100,7 +103,7 @@ var ErrBusy = errors.New("not allowed in the current state")
 // cancels it, rolling back a schema migration.
 func (c *Controller) Start() error {
 	c.mu.Lock()
-	if !c.snap().CanStart() {
+	if c.quitting || !c.snap().CanStart() {
 		c.mu.Unlock()
 		return ErrBusy
 	}
@@ -222,6 +225,7 @@ func (c *Controller) Backup() (string, error) {
 // the database is closed.
 func (c *Controller) Quit() {
 	c.mu.Lock()
+	c.quitting = true
 	if c.cancel != nil {
 		c.cancel()
 	}

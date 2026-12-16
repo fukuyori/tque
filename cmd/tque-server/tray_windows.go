@@ -27,7 +27,10 @@ type tray struct {
 	restart, showToken, renewToken    *systray.MenuItem
 	mu                                sync.Mutex
 	ready_                            bool
-	note                              string
+	// renewing allows one token renewal at a time, from the confirmation to
+	// the closing of the result, so no result shows a token already replaced.
+	renewing sync.Mutex
+	note     string
 }
 
 func (t *tray) ready() {
@@ -110,6 +113,10 @@ func (t *tray) showConnection() {
 }
 
 func (t *tray) renew() {
+	if !t.renewing.TryLock() {
+		return
+	}
+	defer t.renewing.Unlock()
 	id, err := serverdir.Load(t.stateDir)
 	if err != nil {
 		message("接続情報がありません。サーバーを一度開始してください。\n"+err.Error(), windows.MB_ICONERROR)

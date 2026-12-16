@@ -18,13 +18,17 @@ if ($Sign) {
     if ($TimestampUrl -notmatch '^https?://') { throw '-TimestampUrl is required with -Sign' }
     $SignToolPath = Resolve-TqueSignTool -Path $SignToolPath
 }
-& (Join-Path $PSScriptRoot 'build-release.ps1') -OS windows -Arch $Arch
-$stage = Join-Path $repo ('dist/installer-' + [guid]::NewGuid().ToString('N'))
+$work = Join-Path $repo ('dist/installer-' + [guid]::NewGuid().ToString('N'))
+$stage = Join-Path $work 'stage'
+$build = Join-Path $work 'build'
 New-Item -ItemType Directory -Path $stage | Out-Null
-# The staging folder is removed at the end, also when a step fails.
+# The working folder is removed at the end, also when a step fails.
 try {
+# Build into the working folder, so the executables in dist (perhaps signed
+# by build-release.ps1 -Sign) are not replaced.
+& (Join-Path $PSScriptRoot 'build-release.ps1') -OS windows -Arch $Arch -OutputDirectory $build
 # The installer is for the server PC only; clients use the release binaries.
-Copy-Item -LiteralPath (Join-Path $repo "dist/tque-server-windows-$Arch.exe") -Destination (Join-Path $stage 'tque-server.exe')
+Copy-Item -LiteralPath (Join-Path $build "tque-server-windows-$Arch.exe") -Destination (Join-Path $stage 'tque-server.exe')
 foreach ($file in @('LICENSE','README.md','README.ja.md','CHANGELOG.md')) { Copy-Item -LiteralPath (Join-Path $repo $file) -Destination $stage }
 $docsStage = Join-Path $stage 'docs'
 New-Item -ItemType Directory -Path $docsStage | Out-Null
@@ -66,5 +70,5 @@ try {
     $env:TQUE_SIGN_CERT_SELECTOR=$oldSelector
 }
 } finally {
-    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

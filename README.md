@@ -2,11 +2,11 @@
 
 [English](README.md) | [日本語](README.ja.md)
 
-tque is a terminal task manager with a CLI and an interactive TUI in one executable. Organize tasks into a hierarchy, track dependencies, set start and due dates, and manage manual or automatic progress.
+tque is a terminal task manager with a CLI and an interactive TUI in one executable. Organize tasks into a hierarchy, track dependencies, set start and due dates, and manage manual or automatic progress. Tasks are kept by the Windows server `tque-server`, and the CLI and TUI on each PC connect to it (see [Server](#server)).
 
 For everyday use, see the [User Manual](docs/user-manual.md). A [Japanese manual](docs/user-manual.ja.md) is also available.
 
-This is an initial implementation. See the [implementation and verification record (Japanese)](docs/implementation-status.md) for tested platforms and outstanding distribution work. A successful cross-build does not establish that the binary works on its target platform.
+See the [implementation and verification record (Japanese)](docs/implementation-status.md) for tested platforms and outstanding distribution work. A successful cross-build does not establish that the binary works on its target platform.
 
 Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10.
 
@@ -131,6 +131,8 @@ tque 1.0.0 keeps tasks in an SQLite database managed by `tque-server` on one Win
 - On a PC where 0.9 or earlier was installed with the Windows installer, uninstall the old tque from Windows Settings → Apps → Installed apps before using 1.0.0. The old uninstaller removes the old `tque.exe` and the PATH entry it added. It does not delete the data folder of 0.9 and earlier, so you can still run `tque import` afterwards.
 - The client `tque` is the executable from the ZIP on every PC, including the server PC, and has the same features everywhere. Clients on the server PC need no configuration.
 - To accept other PCs, set `listen_tls` (default port 8766) on the server PC, choose 接続情報を表示 (show connection details) in the tray, and copy the token and certificate fingerprint into each client's `~/.tque/config.json` under `servers`. Clients verify the pinned fingerprint and never send the token over plain HTTP to another PC.
+- `allow` and `deny` limit which PCs may connect to `listen_tls` (`deny` wins). Windows Firewall must allow inbound connections to `tque-server.exe`; if Cancel was chosen at the Windows Security prompt shown when the server first listens, see the manual for the fix.
+- On a configuration error the server shows the reason in a message box and stays in the tray, stopped. Its log (`server.log`) keeps 90 days.
 - The server backs up the database at start, daily, and on demand, keeping 20 generations. Restoring is a manual file replacement while the server is stopped.
 - Every PC must run the same tque version.
 - Data from 0.9 and earlier is not migrated automatically; import it once with `tque import FOLDER`.
@@ -152,7 +154,7 @@ tque-1.0.0-linux-amd64.zip
 tque-1.0.0-linux-arm64.zip
 ```
 
-`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque.exe` on Windows or `tque` on macOS/Linux (the server `tque-server.exe` ships only in the Windows installer), both README languages, CHANGELOG, the complete docs directory (both manuals, design/review records, verification notes, checklists, and configuration examples), the application license, and dependency licenses. Unix executables are archived with execute permissions.
+`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque.exe` on Windows or `tque` on macOS/Linux (the server `tque-server.exe` ships only in the Windows installer), both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
 
 In GitHub, open **Actions → test-and-package → a successful run → Artifacts**, then download the desired target. Each artifact includes the ZIP and its `.zip.sha256` checksum. The artifact download is a wrapper archive containing the named ZIP; extract that ZIP as well. Builds use the runner's temporary directory rather than placing bare executables in the repository's `dist` directory. A version-tag push also publishes a GitHub Release as described below. The workflow does not create tags or signed installers.
 
@@ -180,7 +182,7 @@ On Windows, `scripts/package-zip.ps1` builds the same client ZIP in PowerShell: 
 ./scripts/package-zip.ps1 -Arch amd64 -Sign
 ```
 
-It refuses to overwrite an existing archive. Build and staging directories are temporary; the output directory is explicitly specified. Explicit relative output paths in the build and collection scripts are resolved against the caller's working directory. Verify a downloaded ZIP with `sha256sum -c NAME.zip.sha256` on Linux or `shasum -a 256 -c NAME.zip.sha256` on macOS.
+Explicit relative output paths in the build and collection scripts are resolved against the caller's working directory. Verify a downloaded ZIP with `sha256sum -c NAME.zip.sha256` on Linux or `shasum -a 256 -c NAME.zip.sha256` on macOS.
 
 ## Shell completion
 
@@ -202,23 +204,23 @@ tque completion fish | source
 
 ## Other distribution scripts
 
-`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. On Windows it builds `tque.exe` and `tque-server.exe`; with `-Sign` it signs both (Windows only; the certificate is chosen by `CODESIGN_CERT` as for the installer below). The Bash equivalent accepts OS, architecture, and output directory as positional arguments. Existing local build defaults still use `dist`; CI specifies a temporary output directory explicitly.
+`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. On Windows it builds the client `tque-windows-ARCH.exe` and the server `tque-server-windows-ARCH.exe`; with `-Sign` it signs both (Windows only; the certificate is chosen by `CODESIGN_CERT` as for the installer below). The Bash equivalent accepts OS, architecture, and output directory as positional arguments. Existing local build defaults still use `dist`; CI specifies a temporary output directory explicitly.
 
 Distribution includes the project's [LICENSE](LICENSE), with `Copyright (c) 2026 fukuyori`. Packaging scripts reject missing or unresolved licensing information.
 
 The [third-party module list](third-party-licenses/MODULES.txt) identifies the collected dependency versions. Original copyright notices and license texts are retained in the corresponding subdirectories. Package scripts collect these files again from the full module graph, including test/tool dependencies and licenses in subdirectories; this is broader than the modules linked into a particular executable.
 
-On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer is for the server PC and contains only `tque-server.exe` (`dist/tque-server-<version>-windows-<arch>-setup.exe`). With `-Sign`, it signs `tque-server.exe`, the installer, and the uninstaller. Clients use the executables built by `build-release.ps1`. The server icon (Tq) is generated by `go run ./scripts/icon`; the committed `cmd/tque-server/tque.ico` is used by the tray and the installer, and `rsrc_windows_*.syso` links it into `tque-server.exe`, which Installed apps shows. Set `CODESIGN_CERT` to the certificate subject name in your certificate store, matching wtmux's `signtool /n` convention. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`, also matching wtmux.
+On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer is for the server PC and contains only `tque-server.exe` (`dist/tque-server-<version>-windows-<arch>-setup.exe`). With `-Sign`, it signs `tque-server.exe`, the installer, and the uninstaller. Clients use the executables built by `build-release.ps1`. The server icon (Tq) is generated by `go run ./scripts/icon`; the committed `cmd/tque-server/tque.ico` is used by the tray and the installer, and `rsrc_windows_*.syso` links it into `tque-server.exe`, which Installed apps shows. Set `CODESIGN_CERT` to the subject name of a certificate in your certificate store; it is passed to `signtool /n`. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`.
 
 ```powershell
 ./scripts/build-installer.ps1 -Sign
 ```
 
-To select by a 40-digit SHA1 thumbprint instead, set `CODESIGN_CERT` to that thumbprint and add `-CertificateSelector Thumbprint`. The default selector is `SubjectName`; certificate files/PFX are not supported. Override SDK discovery or the timestamp service with `-SignToolPath` / `-TimestampUrl`. The default certificate store is CurrentUser; use `-MachineCertificateStore` for LocalMachine. Argument handling has been checked on PowerShell 5.1 and 7. Configuration, the server folder, and the database are retained on uninstall. See [Microsoft's SignTool options](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) for `/n` and `/sha1` selection.
+To select by a 40-digit SHA1 thumbprint instead, set `CODESIGN_CERT` to that thumbprint and add `-CertificateSelector Thumbprint`. The default selector is `SubjectName`; certificate files/PFX are not supported. Override SDK discovery or the timestamp service with `-SignToolPath` / `-TimestampUrl`. The default certificate store is CurrentUser; use `-MachineCertificateStore` for LocalMachine. Configuration, the server folder, and the database are retained on uninstall. See [Microsoft's SignTool options](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) for `/n` and `/sha1` selection.
 
 For macOS/Linux tar.gz packaging, use `bash scripts/package-release.sh OS ARCH`. It includes licenses and creates a SHA256 checksum. macOS signing and notarization require separate work.
 
-To install an extracted Unix executable into a user-owned directory:
+To copy an extracted Unix executable into a user-owned directory:
 
 ```sh
 mkdir -p "$HOME/.local/bin"

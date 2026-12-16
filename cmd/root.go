@@ -418,7 +418,7 @@ func attributeFlags(c *cobra.Command, edit bool) {
 	c.Flags().String("assignee", "", "担当者")
 	c.Flags().StringP("due", "d", "", "期日")
 	c.Flags().StringP("progress", "p", "", "0..100 または auto")
-	c.Flags().StringArray("dep", nil, "同じファイル内の依存ID（カンマ区切り・繰返し可）")
+	c.Flags().StringArray("dep", nil, "依存先のID（カンマ区切り・繰返し可）")
 	c.Flags().StringP("note", "n", "", "備考")
 	c.Flags().String("note-file", "", "備考を読み込むUTF-8ファイル（- は標準入力）")
 	_ = c.RegisterFlagCompletionFunc("progress", fixed("auto"))

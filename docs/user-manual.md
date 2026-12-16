@@ -436,7 +436,7 @@ The server uses these folders. `%LOCALAPPDATA%\tque\server\`, a `db_dir` created
 
 | Location | Contents |
 | --- | --- |
-| `%LOCALAPPDATA%\tque\server\` | `token` (shared token), `server.crt` and `server.key` (self-signed certificate and private key), `server-state.json` (database generation and highest used ID), `server.log` (log; lines older than 90 days are removed at startup and once a day) |
+| `%LOCALAPPDATA%\tque\server\` | `token` (shared token), `server.crt` and `server.key` (self-signed certificate and private key), `server-state.json` (database generation and highest used ID), `server.log` (log; lines older than 90 days are removed at startup and when a line is written 24 hours or more after the previous removal) |
 | `db_dir` (default `%LOCALAPPDATA%\tque\db\`) | `tque.db` (database), `backup\` (backups) |
 
 ### Connecting from other PCs
@@ -481,10 +481,10 @@ If another PC reports `cannot connect to the tque server … i/o timeout`, check
    Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule
    ```
 
-4. If no rule has `Action` `Allow`, create one. Match `-LocalPort` to the port of `listen_tls`. On a private network, `-Profile Private` is enough.
+4. If no rule has `Action` `Allow`, create one. Match `-LocalPort` to the port of `listen_tls`. The example allows private networks only. Use `-Profile Private,Public` only if other PCs must connect over a network marked Public (then limit them with `allow`).
 
    ```powershell
-   New-NetFirewallRule -DisplayName "tque server (TLS)" -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8766 -Action Allow -Profile Private,Public
+   New-NetFirewallRule -DisplayName "tque server (TLS)" -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8766 -Action Allow -Profile Private
    ```
 
 5. Run `tque ls` on the other PC and confirm that it connects.
@@ -502,7 +502,7 @@ To limit which PCs may connect, add `allow` and `deny`:
 - List address ranges (`192.168.1.0/24`) and single addresses (`192.168.1.50`), as many as needed. IPv6 is accepted.
 - A PC matching `deny` is refused (`deny` wins). With `allow`, only PCs matching `allow` are accepted. With only `deny`, every other PC is accepted.
 - A refused connection is closed before the TLS handshake, and its address is written to `server.log`. tque on a refused PC reports “cannot connect to the tque server” (exit code 4).
-- Connections from the same PC (`listen`) are not limited. Without configuration, `tque` on the server PC connects to `listen` (`127.0.0.1:8765`), so `127.0.0.1` need not be in `allow`. `allow` and `deny` apply only to `listen_tls`: a connection from the server PC to `listen_tls` (such as `https://127.0.0.1:8766`) is checked too, and is refused unless `127.0.0.1` is in `allow`.
+- Connections from the same PC (`listen`) are not limited. Without configuration, `tque` on the server PC connects to `listen` (`127.0.0.1:8765`), so `127.0.0.1` need not be in `allow`. `allow` and `deny` apply only to `listen_tls`: a connection from the server PC to `listen_tls` (such as `https://127.0.0.1:8766`) is checked too: when `allow` is set, it is refused unless `127.0.0.1` is in `allow` (without `allow`, it is accepted unless `deny` matches).
 - An empty list (`[]`) or a malformed address stops the server from starting.
 
 Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. Press Ctrl+C in the displayed box to copy all of its text.
@@ -564,7 +564,8 @@ Data from 0.9 and earlier (`tasks.json` and `tasks/`) is imported into an empty 
 2. On each PC that ever changed the old data, start the old tque once and quit it, so it finishes any interrupted save recorded on that PC.
 3. Confirm that synchronization (for example Dropbox) has finished on every PC.
 4. Update every PC to 1.0.0 and prepare the server.
-5. Run:
+5. If the server is running and has ever been written to (for example during a test), choose 停止 (stop) in the tray, rename `tque.db` in `db_dir`, then choose 開始 (start). A new empty database is created.
+6. Make sure the server is running; the import needs it. If the tray does not show 稼働中 (running), choose 開始 (start); if the server was quit, launch `tque-server.exe`. Then run:
 
 ```text
 tque import "D:/Dropbox/tque"
@@ -574,7 +575,7 @@ tque reports the number of tasks and the highest used ID. Internal IDs, display 
 
 - Only a server that has never been written to or imported into accepts an import (`AlreadyInitialized`). A server whose tasks were all deleted does not qualify.
 - Import is refused when split files are missing (`IncompleteData`), display IDs are duplicated (`DuplicateIDs` for split data, `CorruptData` for single-file data), this PC has an unfinished save record (`RecoveryPending`), or the files changed while being read (`DataChanged`). Repair the data with the old tque, then retry.
-- To import again, stop using every client, stop the server from the tray, delete `tque.db` in `db_dir`, start the server, and run `import` again.
+- To import again, stop using every client, stop the server from the tray, rename `tque.db` in `db_dir`, start the server, and run `import` again.
 - An old tque left on any PC can still change the old files, which then disagree with the server. Update every PC at the same time.
 
 ## Backup and recovery

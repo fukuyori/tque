@@ -189,4 +189,35 @@ func TestAccessPermits(t *testing.T) {
 	if !(server.Access{Deny: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}).Permits(netip.MustParseAddr("192.168.1.1")) {
 		t.Error("deny only must accept the rest")
 	}
+	// A link-local peer arrives with a zone; deny and allow still apply.
+	ll := netip.MustParseAddr("fe80::1234%12")
+	if (server.Access{Deny: []netip.Prefix{netip.MustParsePrefix("fe80::/10")}}).Permits(ll) {
+		t.Error("deny must match a zoned peer")
+	}
+	if !(server.Access{Allow: []netip.Prefix{netip.MustParsePrefix("fe80::/10")}}).Permits(ll) {
+		t.Error("allow must match a zoned peer")
+	}
+}
+
+func TestValidateListenPorts(t *testing.T) {
+	for _, a := range []string{"127.0.0.1:8765", "127.0.0.1:0", "localhost:65535"} {
+		if err := server.ValidateListen(a); err != nil {
+			t.Error(a, err)
+		}
+	}
+	for _, a := range []string{"127.0.0.1:70000", "127.0.0.1:-1", "127.0.0.1:http", "127.0.0.1:080"} {
+		if server.ValidateListen(a) == nil {
+			t.Error("accepted", a)
+		}
+	}
+	for _, a := range []string{"", "0.0.0.0:8766", "0.0.0.0", ":8766", "[::]:8766"} {
+		if err := server.ValidateListenTLS(a); err != nil {
+			t.Error(a, err)
+		}
+	}
+	for _, a := range []string{"0.0.0.0:70000", "0.0.0.0:x", "0.0.0.0:1:2"} {
+		if server.ValidateListenTLS(a) == nil {
+			t.Error("accepted", a)
+		}
+	}
 }

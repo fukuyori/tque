@@ -59,3 +59,18 @@ func TestLogPrunesOnOpenAndDaily(t *testing.T) {
 		t.Fatalf("after a day:\n%s", b)
 	}
 }
+
+// A failed reopen is retried by the next line instead of writing to the
+// closed file until the next removal.
+func TestLogRetriesAFailedOpen(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "server.log")
+	l := &logFile{path: path, now: time.Now}
+	l.pruned = time.Now()
+	l.f = nil // as after a failed reopen
+	l.Printf("after the failure")
+	defer l.Close()
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), " after the failure") {
+		t.Fatalf("not written:\n%s", b)
+	}
+}

@@ -115,6 +115,16 @@ func prefixes(key string, v *[]string) ([]netip.Prefix, error) {
 	for _, s := range *v {
 		s = strings.TrimSpace(s)
 		if p, err := netip.ParsePrefix(s); err == nil {
+			// Connections are compared as IPv4 (Access.Permits unmaps them), so
+			// an IPv4-mapped range (::ffff:192.168.1.0/120) is turned into the
+			// IPv4 range. A shorter one would cover more than the mapped
+			// addresses and is refused.
+			if p.Addr().Is4In6() {
+				if p.Bits() < 96 {
+					return nil, model.Err("InvalidInput", "%s: %q mixes IPv4-mapped and other IPv6 addresses; write the IPv4 range instead", key, s)
+				}
+				p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+			}
 			out = append(out, p.Masked())
 			continue
 		}

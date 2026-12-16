@@ -11,7 +11,8 @@ import (
 )
 
 // Log retention: server.log keeps the lines of the last 90 days. Older lines
-// are removed when the log is opened and then once a day.
+// are removed when the log is opened, and by the first line written 24 hours
+// or more after the previous removal.
 const (
 	logKeep  = 90 * 24 * time.Hour
 	logPrune = 24 * time.Hour
@@ -37,22 +38,26 @@ func openLog(dir string) (*logFile, error) {
 func (l *logFile) open() error {
 	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
+		l.f = nil
 		return err
 	}
 	l.f = f
 	return nil
 }
 
-// Printf writes one timestamped line.
+// Printf writes one timestamped line. If the file could not be reopened
+// after a removal, every later line tries again, so a passing failure loses
+// only the lines written while it lasts.
 func (l *logFile) Printf(format string, args ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.now().Sub(l.pruned) >= logPrune {
+	if l.f != nil && l.now().Sub(l.pruned) >= logPrune {
 		l.f.Close()
+		l.f = nil
 		l.prune()
-		if l.open() != nil {
-			return
-		}
+	}
+	if l.f == nil && l.open() != nil {
+		return
 	}
 	fmt.Fprintf(l.f, "%s %s\n", l.now().Format(time.RFC3339), fmt.Sprintf(format, args...))
 }
@@ -108,5 +113,10 @@ func pruneLines(data []byte, cutoff time.Time) []byte {
 func (l *logFile) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.f.Close()
+	if l.f == nil {
+		return nil
+	}
+	f := l.f
+	l.f = nil
+	return f.Close()
 }

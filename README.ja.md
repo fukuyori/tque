@@ -2,9 +2,9 @@
 
 [English](README.md) | [日本語](README.ja.md)
 
-CLIとTUIを一つの実行ファイルにまとめたタスク管理アプリです。親子関係、依存先、開始日・期日、手動／自動進捗を管理します。
+CLIとTUIを一つの実行ファイルにまとめたタスク管理アプリです。親子関係、依存先、開始日・期日、手動／自動進捗を管理します。タスクはWindowsのサーバー `tque-server` が管理し、各PCのCLI・TUIが接続して使います（[サーバー](#サーバー)）。
 
-現在は初期実装です。OSごとの実行検証、署名、配布準備の状態は [実装・検証記録](docs/implementation-status.md) を参照してください。
+OSごとの実行検証、署名、配布準備の状態は [実装・検証記録](docs/implementation-status.md) を参照してください。
 
 導入後の操作、コマンド一覧、サーバーと接続先の設定、トラブル時の対処は [利用マニュアル](docs/user-manual.ja.md) にまとめています。
 
@@ -44,7 +44,7 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 
 コマンドの詳細とオプション表は、利用マニュアルの[コマンド一覧](docs/user-manual.ja.md#コマンド一覧)、[追加・編集の属性](docs/user-manual.ja.md#追加編集の属性)、[一覧・検索・並べ替え](docs/user-manual.ja.md#一覧検索並べ替え)を参照してください。
 
-実行ファイルをPATHの通った場所へ配置した場合の例です。例のIDは、追加時に表示された実際のIDに読み替えてください。
+実行ファイルを`tque`という名前でPATHの通ったフォルダへコピーした場合の例です。例のIDは、追加時に表示された実際のIDに読み替えてください。
 
 表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。削除した番号は再利用しません。0.9以前のデータは `tque import フォルダ` で取り込みます（利用マニュアルを参照）。
 
@@ -130,6 +130,8 @@ tque 1.0.0では、1台のWindows PCで動く `tque-server` がSQLiteのDBでタ
 - 0.9以前をWindowsインストーラーで導入したPCでは、1.0.0を使う前に、Windowsの「設定 → アプリ → インストールされているアプリ」から旧版のtqueをアンインストールしてください。旧版のアンインストーラーが、旧版の `tque.exe` と、旧版が追加したPATHの項目を削除します。0.9以前のデータのフォルダは削除しないので、アンインストール後に `tque import` で取り込めます。
 - クライアント `tque` は、サーバーPCを含むすべてのPCで、ZIPの実行ファイルをコピーして使います。どのPCでも同じ機能です。サーバーPCのクライアントは設定不要です。
 - 他のPCから接続する場合は、サーバーPCで `listen_tls`（既定のポートは8766）を設定し、トレイの「接続情報を表示」で表示したトークンと証明書のフィンガープリントを、各クライアントの `~/.tque/config.json` の `servers` に写します。クライアントはフィンガープリントで証明書を照合し、他のPCへ平文HTTPでトークンを送りません。
+- `allow`・`deny`で、`listen_tls`に接続できるPCの範囲を絞れます（`deny`優先）。Windowsのファイアウォールで、`tque-server.exe`の受信の許可が必要です。初めて待ち受けるときに出るWindowsセキュリティの画面で「キャンセル」を選んだ場合の直し方は、利用マニュアルを参照してください。
+- サーバーの設定に誤りがあると、理由をメッセージボックスで知らせ、停止した状態でトレイに常駐します。ログ（`server.log`）は90日分を残します。
 - サーバーは開始時・1日1回・メニューからの指示でDBをバックアップし、20世代を残します。復旧は、サーバーを停止してファイルを差し替える手作業です。
 - 全PCで同じバージョンのtqueを使ってください。
 - 0.9以前のデータは自動では移行しません。`tque import フォルダ` で一度だけ取り込みます。
@@ -149,7 +151,7 @@ tque-1.0.0-linux-amd64.zip
 tque-1.0.0-linux-arm64.zip
 ```
 
-`darwin`はmacOSです。ZIP内の同名ディレクトリに、クライアントのアプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`。サーバー`tque-server.exe`はWindowsインストーラーにだけ含めます）、英語・日本語のREADME、CHANGELOG、docs全体（両言語の操作マニュアル・設計／レビュー記録・検証記録・チェックリスト・設定例）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
+`darwin`はmacOSです。ZIP内の同名ディレクトリに、クライアントのアプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`。サーバー`tque-server.exe`はWindowsインストーラーにだけ含めます）、英語・日本語のREADME、CHANGELOG、docs（日英の利用マニュアルと、マニュアルの画像）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
 
 GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** から対象を取得します。各ArtifactにはZIPと`.zip.sha256`チェックサムを含みます。ダウンロードするアーカイブの中に目的のZIPがあるため、中のZIPも展開してください。実行ファイルはランナーの一時ディレクトリでビルドし、リポジトリの`dist`には置きません。バージョンタグのpush時は、以下の手順でReleaseにも登録します。タグ作成や署名付きインストーラー作成は行いません。
 
@@ -199,24 +201,24 @@ tque completion fish | source
 
 ## 配布用スクリプト
 
-`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。Windowsでは`tque.exe`と`tque-server.exe`を作ります。`build-release.ps1 -Sign`を付けると、この2つに署名します（Windowsのみ。証明書の指定は下記のインストーラーと同じ`CODESIGN_CERT`）。クロスビルド成功は対象OSでの実行確認を意味しません。
+`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。Windowsではクライアント`tque-windows-ARCH.exe`とサーバー`tque-server-windows-ARCH.exe`を作ります。`build-release.ps1 -Sign`を付けると、この2つに署名します（Windowsのみ。証明書の指定は下記のインストーラーと同じ`CODESIGN_CERT`）。クロスビルド成功は対象OSでの実行確認を意味しません。
 
 配布物には`Copyright (c) 2026 fukuyori`を記載した本体の[LICENSE](LICENSE)を同梱します。パッケージ作成スクリプトはLICENSEの欠落や未確定のプレースホルダーを検査します。
 
 [依存モジュール一覧](third-party-licenses/MODULES.txt)に取得対象のバージョンを記録し、対応するサブディレクトリに著作権表示とライセンス原文を保存しました。パッケージ作成時には、テスト用・ツール用の依存とサブディレクトリ内のライセンスを含め、モジュールグラフ全体から再取得します。特定の実行ファイルにリンクされる依存だけの一覧ではありません。
 
-Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`build-release.ps1`で作る実行ファイルを使います。サーバーのアイコン（Tq）は`go run ./scripts/icon`で生成し、`cmd/tque-server/tque.ico`（トレイとインストーラー）と`rsrc_windows_*.syso`（`tque-server.exe`に組み込み、「インストールされているアプリ」にも表示）をコミットしています。`CODESIGN_CERT`はwtmuxと同じく**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値もwtmuxと同じ`http://timestamp.sectigo.com`です。
+Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`build-release.ps1`で作る実行ファイルを使います。サーバーのアイコン（Tq）は`go run ./scripts/icon`で生成し、`cmd/tque-server/tque.ico`（トレイとインストーラー）と`rsrc_windows_*.syso`（`tque-server.exe`に組み込み、「インストールされているアプリ」にも表示）をコミットしています。`CODESIGN_CERT`には**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値は`http://timestamp.sectigo.com`です。
 
 ```powershell
 # CODESIGN_CERTに証明書のサブジェクト名を設定した環境で実施
 ./scripts/build-installer.ps1 -Sign
 ```
 
-40桁のSHA1拇印で選ぶ場合は、`CODESIGN_CERT`に拇印を設定し、`-CertificateSelector Thumbprint`を追加してください。既定の選択方法は`SubjectName`で、証明書ファイルやPFXには対応しません。`-SignToolPath`／`-TimestampUrl`で検出先やタイムスタンプサービスを変更できます。CurrentUserの証明書ストアを既定とし、LocalMachineは`-MachineCertificateStore`を明示します。PowerShell 5.1と7で引数処理を確認済みです。設定、サーバーのフォルダ、DBはアンインストールで削除しません。`/n`と`/sha1`の指定方法は[MicrosoftのSignTool公式資料](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)を参照しています。
+40桁のSHA1拇印で選ぶ場合は、`CODESIGN_CERT`に拇印を設定し、`-CertificateSelector Thumbprint`を追加してください。既定の選択方法は`SubjectName`で、証明書ファイルやPFXには対応しません。`-SignToolPath`／`-TimestampUrl`で検出先やタイムスタンプサービスを変更できます。CurrentUserの証明書ストアを既定とし、LocalMachineは`-MachineCertificateStore`を明示します。設定、サーバーのフォルダ、DBはアンインストールで削除しません。`/n`と`/sha1`の指定方法は[MicrosoftのSignTool公式資料](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)を参照しています。
 
 macOS/Linuxは`bash scripts/package-release.sh OS ARCH`でtar.gzとSHA256を作成します。ライセンス類を同梱します。macOSの署名・公証は別途対応が必要です。
 
-macOS/Linuxで利用者の領域に配置する例:
+macOS/Linuxで、展開した実行ファイルを利用者のフォルダへコピーする例:
 
 ```sh
 mkdir -p "$HOME/.local/bin"

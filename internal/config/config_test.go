@@ -66,11 +66,16 @@ func TestAllowDeny(t *testing.T) {
 	if got != "[192.168.1.0/24 10.0.0.5/32 fd00::/8 192.168.2.0/24] [192.168.1.50/32]" {
 		t.Fatal(got)
 	}
+	// IPv4-mapped ranges become IPv4 ranges, because peers are compared as IPv4.
+	write(`{"deny":["::ffff:192.168.1.50/128","::ffff:10.0.0.0/104","::ffff:192.168.1.50"]}`)
+	if c, e = Load(home); e != nil || fmt.Sprint(c.Deny) != "[192.168.1.50/32 10.0.0.0/8 192.168.1.50/32]" {
+		t.Fatal(c.Deny, e)
+	}
 	write(`{}`)
 	if c, e := Load(home); e != nil || c.Allow != nil || c.Deny != nil {
 		t.Fatal(c, e)
 	}
-	for _, b := range []string{`{"allow":[]}`, `{"deny":[]}`, `{"allow":["192.168.1.0/33"]}`, `{"allow":["host.local"]}`, `{"deny":[""]}`, `{"allow":"192.168.1.0/24"}`, `{"allow":null}`, `{"deny":["fe80::1%eth0"]}`} {
+	for _, b := range []string{`{"allow":[]}`, `{"deny":[]}`, `{"allow":["192.168.1.0/33"]}`, `{"allow":["host.local"]}`, `{"deny":[""]}`, `{"allow":"192.168.1.0/24"}`, `{"allow":null}`, `{"deny":["fe80::1%eth0"]}`, `{"deny":["::ffff:0:0/95"]}`} {
 		write(b)
 		if _, e := Load(home); e == nil {
 			t.Fatal("accepted", b)

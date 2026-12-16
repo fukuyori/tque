@@ -46,10 +46,21 @@ try {
     Copy-Item -LiteralPath (Join-Path $repo 'docs/images') -Destination $docs -Recurse
     & (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses') -BinaryPath (Join-Path $stage 'tque.exe') -OS windows -Arch $Arch
     # The ZIP holds one folder named like the archive, as package-zip.sh does.
-    Compress-Archive -LiteralPath $stage -DestinationPath $archive
-    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    # Both files are made in the working folder and moved out only when
+    # complete, so a failure leaves nothing under the final names.
+    $tempZip = Join-Path $work "$name.zip"
+    Compress-Archive -LiteralPath $stage -DestinationPath $tempZip
+    $hash = (Get-FileHash -LiteralPath $tempZip -Algorithm SHA256).Hash.ToLowerInvariant()
     # Same format as sha256sum: "<hash>  <file name>".
-    [System.IO.File]::WriteAllText("$archive.sha256", "$hash  $name.zip`n")
+    [System.IO.File]::WriteAllText("$tempZip.sha256", "$hash  $name.zip`n")
+    if (Test-Path -LiteralPath "$archive.sha256") { throw "Checksum already exists: $archive.sha256" }
+    Move-Item -LiteralPath $tempZip -Destination $archive
+    try {
+        Move-Item -LiteralPath "$tempZip.sha256" -Destination "$archive.sha256"
+    } catch {
+        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+        throw
+    }
     Write-Output "Packaged: $archive"
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

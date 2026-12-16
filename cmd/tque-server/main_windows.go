@@ -163,6 +163,9 @@ func loadConfig(stateDir string, logf func(string, ...any)) (server.Config, erro
 	if err := server.ValidateListen(c.Listen); err != nil {
 		return server.Config{}, model.Err("ConfigError", "%s: %v", c.Path, err)
 	}
+	if err := server.ValidateListenTLS(c.ListenTLS); err != nil {
+		return server.Config{}, model.Err("ConfigError", "%s: %v", c.Path, err)
+	}
 	dbDir := c.DBDir
 	if dbDir == "" {
 		if dbDir, err = serverdir.DefaultDBDir(); err != nil {

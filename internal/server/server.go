@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,8 +65,11 @@ func (c Config) logf(format string, args ...any) {
 
 // ValidateListen rejects a plain listener that is not loopback (§8.1).
 func ValidateListen(addr string) error {
-	host, _, err := net.SplitHostPort(addr)
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
+		return fmt.Errorf("listen %q: %w", addr, err)
+	}
+	if err := validPort(port); err != nil {
 		return fmt.Errorf("listen %q: %w", addr, err)
 	}
 	if host == "localhost" {
@@ -73,6 +78,35 @@ func ValidateListen(addr string) error {
 	ip := net.ParseIP(host)
 	if ip == nil || !ip.IsLoopback() {
 		return fmt.Errorf("listen %q: plain HTTP is only allowed on a loopback address; use listen_tls for the LAN", addr)
+	}
+	return nil
+}
+
+// ValidateListenTLS checks the form and port of listen_tls (any host), so
+// that a wrong value is a configuration error rather than a failed start.
+func ValidateListenTLS(addr string) error {
+	if addr == "" {
+		return nil
+	}
+	host, port, err := net.SplitHostPort(NormalizeTLS(addr))
+	if err != nil {
+		return fmt.Errorf("listen_tls %q: %w", addr, err)
+	}
+	// A host with a colon must be an IPv6 address (0.0.0.0:1:2 is not).
+	if strings.Contains(host, ":") && net.ParseIP(host) == nil {
+		return fmt.Errorf("listen_tls %q: %q is not an address", addr, host)
+	}
+	if err := validPort(port); err != nil {
+		return fmt.Errorf("listen_tls %q: %w", addr, err)
+	}
+	return nil
+}
+
+// validPort accepts a decimal port 0-65535 (0 lets the system choose).
+func validPort(port string) error {
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 0 || n > 65535 || port != strconv.Itoa(n) {
+		return fmt.Errorf("port %q is not a number from 0 to 65535", port)
 	}
 	return nil
 }

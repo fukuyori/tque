@@ -13,7 +13,9 @@ type Access struct {
 
 // Permits reports whether a connection from addr is accepted.
 func (a Access) Permits(addr netip.Addr) bool {
-	addr = addr.Unmap()
+	// A link-local IPv6 peer carries a zone (fe80::1%12), which no prefix
+	// contains; compare the address alone.
+	addr = addr.WithZone("").Unmap()
 	for _, p := range a.Deny {
 		if p.Contains(addr) {
 			return false
