@@ -505,7 +505,7 @@ To limit which PCs may connect, add `allow` and `deny`:
 - Connections from the same PC (`listen`) are not limited. Without configuration, `tque` on the server PC connects to `listen` (`127.0.0.1:8765`), so `127.0.0.1` need not be in `allow`. `allow` and `deny` apply only to `listen_tls`: a connection from the server PC to `listen_tls` (such as `https://127.0.0.1:8766`) is checked too: when `allow` is set, it is refused unless `127.0.0.1` is in `allow` (without `allow`, it is accepted unless `deny` matches).
 - An empty list (`[]`) or a malformed address stops the server from starting.
 
-Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. Press Ctrl+C in the displayed box to copy all of its text.
+Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. Press Ctrl+C in the displayed box to copy all of its text. The copied token stays on the clipboard. After pasting, copy other text to replace it. If clipboard history (Windows + V) is on, delete the entry from the history too. If the clipboard is synced between PCs, the token reaches them as well.
 
 Copy the displayed `token` and `fingerprint` by hand into `~/.tque/config.json` on each client PC:
 
@@ -577,6 +577,41 @@ tque reports the number of tasks and the highest used ID. Internal IDs, display 
 - Import is refused when split files are missing (`IncompleteData`), display IDs are duplicated (`DuplicateIDs` for split data, `CorruptData` for single-file data), this PC has an unfinished save record (`RecoveryPending`), or the files changed while being read (`DataChanged`). Repair the data with the old tque, then retry.
 - To import again, stop using every client, stop the server from the tray, rename `tque.db` in `db_dir`, start the server, and run `import` again.
 - An old tque left on any PC can still change the old files, which then disagree with the server. Update every PC at the same time.
+
+### Uninstalling the server
+
+Uninstall tque from Settings → Apps → Installed apps. A running server is quit before uninstalling.
+
+Uninstalling removes only the files installed in `%LOCALAPPDATA%\Programs\tque\` and the logon start entry (Run key). The following remain, so that a reinstall keeps your tasks, token, and certificate:
+
+- `tque.db` and `backup\` in `db_dir` (default `%LOCALAPPDATA%\tque\db\`)
+- `%LOCALAPPDATA%\tque\server\` (token, certificate and private key, log, and so on)
+- The configuration file `~/.tque/config.json`
+- Windows Firewall rules
+- The client `tque.exe` you copied
+- The data folder of 0.9 and earlier (import does not change it)
+
+To remove everything, do the following in order. A deleted database and token cannot be recovered.
+
+1. To keep your tasks, before uninstalling, write them out with `tque export tasks.json`, or stop the server and copy `tque.db`.
+2. Uninstall tque.
+3. Delete the server folder:
+
+   ```powershell
+   Remove-Item -Recurse -Force "$env:LOCALAPPDATA\tque"
+   ```
+
+   If `db_dir` named another folder, also delete `tque.db` and `backup\` there. If it was an existing folder of yours, delete only those two, not the folder.
+4. If no client is used on this PC either, delete `~/.tque/config.json`. Clients share this file; to keep using a client, remove only the `listen_tls`, `allow`, `deny`, `db_dir`, and `listen` lines.
+5. Delete the firewall rules (in PowerShell run as administrator):
+
+   ```powershell
+   $exe = "C:\Users\<user>\AppData\Local\Programs\tque\tque-server.exe"
+   Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Remove-NetFirewallRule
+   ```
+
+   This also removes a rule made with `New-NetFirewallRule` under “Connecting from other PCs”.
+6. Delete the `tque.exe` you copied.
 
 ## Backup and recovery
 

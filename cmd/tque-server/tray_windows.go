@@ -30,7 +30,11 @@ type tray struct {
 	// renewing allows one token renewal at a time, from the confirmation to
 	// the closing of the result, so no result shows a token already replaced.
 	renewing sync.Mutex
-	note     string
+	// refreshing serialises refresh: it is called from several goroutines,
+	// and each call reads the state while holding it, so the last call
+	// always shows the latest state.
+	refreshing sync.Mutex
+	note       string
 }
 
 func (t *tray) ready() {
@@ -170,6 +174,8 @@ func (t *tray) setNote(s string) {
 }
 
 func (t *tray) refresh() {
+	t.refreshing.Lock()
+	defer t.refreshing.Unlock()
 	t.mu.Lock()
 	ok, note := t.ready_, t.note
 	t.mu.Unlock()
