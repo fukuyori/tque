@@ -24,7 +24,6 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must be major.minor.p
 $name = "tque-$version-windows-$Arch"
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $archive = Join-Path $OutputDirectory "$name.zip"
-if (Test-Path -LiteralPath $archive) { throw "Archive already exists: $archive" }
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('tque-zip-' + [guid]::NewGuid().ToString('N'))
 $stage = Join-Path $work $name
 New-Item -ItemType Directory -Path $stage | Out-Null
@@ -47,20 +46,19 @@ try {
     & (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses') -BinaryPath (Join-Path $stage 'tque.exe') -OS windows -Arch $Arch
     # The ZIP holds one folder named like the archive, as package-zip.sh does.
     # Both files are made in the working folder and moved out only when
-    # complete, so a failure leaves nothing under the final names.
+    # complete, so a failure while building leaves the output folder as it was.
     $tempZip = Join-Path $work "$name.zip"
     Compress-Archive -LiteralPath $stage -DestinationPath $tempZip
     $hash = (Get-FileHash -LiteralPath $tempZip -Algorithm SHA256).Hash.ToLowerInvariant()
     # Same format as sha256sum: "<hash>  <file name>".
     [System.IO.File]::WriteAllText("$tempZip.sha256", "$hash  $name.zip`n")
-    if (Test-Path -LiteralPath "$archive.sha256") { throw "Checksum already exists: $archive.sha256" }
-    Move-Item -LiteralPath $tempZip -Destination $archive
-    try {
-        Move-Item -LiteralPath "$tempZip.sha256" -Destination "$archive.sha256"
-    } catch {
-        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
-        throw
-    }
+    # An existing ZIP and checksum of the same name are replaced, and only
+    # by complete new ones. The old checksum is removed first, so a failure
+    # never leaves a checksum that does not match the ZIP beside it.
+    Remove-Item -LiteralPath "$archive.sha256" -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath "$archive.sha256") { throw "Cannot replace the checksum: $archive.sha256" }
+    Move-Item -LiteralPath $tempZip -Destination $archive -Force
+    Move-Item -LiteralPath "$tempZip.sha256" -Destination "$archive.sha256" -Force
     Write-Output "Packaged: $archive"
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

@@ -173,7 +173,7 @@ Goと`zip`を導入したUnix環境で、次のコマンドでスクリプトを
 bash scripts/package-zip.sh linux amd64 ./.work/packages
 ```
 
-Windows用のクライアントZIPは、PowerShellの`scripts/package-zip.ps1`でも作れます。中身は`package-zip.sh`と同じで、`dist/tque-<版>-windows-<CPU>.zip`と`.zip.sha256`を作ります（`-OutputDirectory`で変更可。既存の同名ZIPは上書きしません）。`-Sign`を付けると、ZIPに入れる`tque.exe`に署名します（`CODESIGN_CERT`）。作業用フォルダは終了時に削除します。
+Windows用のクライアントZIPは、PowerShellの`scripts/package-zip.ps1`でも作れます。中身は`package-zip.sh`と同じで、`dist/tque-<版>-windows-<CPU>.zip`と`.zip.sha256`を作ります（`-OutputDirectory`で変更可。同名のZIPと`.zip.sha256`がある場合は、新しいものが完成してから上書きします）。`-Sign`を付けると、ZIPに入れる`tque.exe`に署名します（`CODESIGN_CERT`）。作業用フォルダは終了時に削除します。
 
 ```powershell
 ./scripts/package-zip.ps1 -Arch amd64 -Sign

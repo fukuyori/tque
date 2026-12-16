@@ -176,7 +176,7 @@ The packaging script can also be tested in a Unix environment with Go and `zip` 
 bash scripts/package-zip.sh linux amd64 ./.work/packages
 ```
 
-On Windows, `scripts/package-zip.ps1` builds the same client ZIP in PowerShell: `dist/tque-<version>-windows-<arch>.zip` and its `.zip.sha256` (change the folder with `-OutputDirectory`; an existing archive is not overwritten). With `-Sign`, the `tque.exe` in the ZIP is signed (`CODESIGN_CERT`). The working folder is removed at the end.
+On Windows, `scripts/package-zip.ps1` builds the same client ZIP in PowerShell: `dist/tque-<version>-windows-<arch>.zip` and its `.zip.sha256` (change the folder with `-OutputDirectory`; an existing ZIP and `.zip.sha256` of the same name are replaced once the new ones are complete). With `-Sign`, the `tque.exe` in the ZIP is signed (`CODESIGN_CERT`). The working folder is removed at the end.
 
 ```powershell
 ./scripts/package-zip.ps1 -Arch amd64 -Sign
