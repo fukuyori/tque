@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"tque/internal/config"
+	"tque/internal/model"
 	"tque/internal/server"
 	"tque/internal/serverdir"
 )
@@ -130,11 +131,10 @@ func main() {
 		fatal(err)
 	}
 	defer log.Close()
-	cfg, err := loadConfig(stateDir, log.Printf)
-	if err != nil {
-		log.Printf("configuration: %v", err)
-		fatal(err)
-	}
+	// A configuration error does not end the process: the first start (in
+	// the tray) reports it and the server stays resident, stopped, until the
+	// file is fixed and 開始 is chosen.
+	cfg, _ := loadConfig(stateDir, log.Printf)
 	ctl := server.NewController(cfg)
 	// Reread config.json at every start, so stop and start applies edits.
 	ctl.Load = func() (server.Config, error) { return loadConfig(stateDir, log.Printf) }
@@ -157,6 +157,11 @@ func loadConfig(stateDir string, logf func(string, ...any)) (server.Config, erro
 	c, err := config.Load(home)
 	if err != nil {
 		return server.Config{}, err
+	}
+	// listen is checked here too, so that a wrong value is reported as a
+	// configuration error (the server stays stopped).
+	if err := server.ValidateListen(c.Listen); err != nil {
+		return server.Config{}, model.Err("ConfigError", "%s: %v", c.Path, err)
 	}
 	dbDir := c.DBDir
 	if dbDir == "" {

@@ -17,6 +17,7 @@ chmod 755 "$stage/tque"
 cp LICENSE README.md README.ja.md CHANGELOG.md "$stage/"
 mkdir -p "$stage/docs"
 cp docs/user-manual.md docs/user-manual.ja.md "$stage/docs/"
+cp -R docs/images "$stage/docs/"
 bash scripts/collect-licenses.sh "$stage/third-party-licenses" "$stage/tque" "$target_os" "$target_arch"
 archive="$repo/dist/tque-$version-$target_os-$target_arch.tar.gz"
 tar -czf "$archive" -C "$stage" .

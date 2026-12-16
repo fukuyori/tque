@@ -126,9 +126,9 @@ TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最�
 
 tque 1.0.0では、1台のWindows PCで動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
 
-- Windowsインストーラーはサーバー専用です。サーバーPCでだけ使い、`tque-server.exe` を導入します。サーバーはログオン時に起動し、通知領域（タスクトレイ）に常駐します（開始・停止・再起動・今すぐバックアップ・接続情報を表示・トークンを再発行・終了）。
+- Windowsインストーラーはサーバー専用です。サーバーPCでだけ使い、`tque-server.exe` を導入します。サーバーはログオン時に起動し（インストール時に選択。既定はオン）、通知領域（タスクトレイ）に常駐します（開始・停止・再起動・今すぐバックアップ・接続情報を表示・トークンを再発行・終了）。
 - 0.9以前をWindowsインストーラーで導入したPCでは、1.0.0を使う前に、Windowsの「設定 → アプリ → インストールされているアプリ」から旧版のtqueをアンインストールしてください。旧版のアンインストーラーが、旧版の `tque.exe` と、旧版が追加したPATHの項目を削除します。0.9以前のデータのフォルダは削除しないので、アンインストール後に `tque import` で取り込めます。
-- クライアント `tque` は、サーバーPCを含むすべてのPCで、ZIPの実行ファイルを置いて使います。どのPCでも同じ機能です。サーバーPCのクライアントは設定不要です。
+- クライアント `tque` は、サーバーPCを含むすべてのPCで、ZIPの実行ファイルをコピーして使います。どのPCでも同じ機能です。サーバーPCのクライアントは設定不要です。
 - 他のPCから接続する場合は、サーバーPCで `listen_tls`（既定のポートは8766）を設定し、トレイの「接続情報を表示」で表示したトークンと証明書のフィンガープリントを、各クライアントの `~/.tque/config.json` の `servers` に写します。クライアントはフィンガープリントで証明書を照合し、他のPCへ平文HTTPでトークンを送りません。
 - サーバーは開始時・1日1回・メニューからの指示でDBをバックアップし、20世代を残します。復旧は、サーバーを停止してファイルを差し替える手作業です。
 - 全PCで同じバージョンのtqueを使ってください。
@@ -171,6 +171,12 @@ Goと`zip`を導入したUnix環境で、次のコマンドでスクリプトを
 bash scripts/package-zip.sh linux amd64 ./.work/packages
 ```
 
+Windows用のクライアントZIPは、PowerShellの`scripts/package-zip.ps1`でも作れます。中身は`package-zip.sh`と同じで、`dist/tque-<版>-windows-<CPU>.zip`と`.zip.sha256`を作ります（`-OutputDirectory`で変更可。既存の同名ZIPは上書きしません）。`-Sign`を付けると、ZIPに入れる`tque.exe`に署名します（`CODESIGN_CERT`）。作業用フォルダは終了時に削除します。
+
+```powershell
+./scripts/package-zip.ps1 -Arch amd64 -Sign
+```
+
 ローカル用の既存ビルドスクリプトの既定出力先は引き続き`dist`です。上記のビルド例とCIでは出力先を明示しています。ビルド・収集スクリプトに明示した相対出力先は、呼び出し時の作業ディレクトリを基準にします。ZIPの照合にはLinuxで`sha256sum -c NAME.zip.sha256`、macOSで`shasum -a 256 -c NAME.zip.sha256`を使えます。
 
 ## 補完
@@ -199,7 +205,7 @@ tque completion fish | source
 
 [依存モジュール一覧](third-party-licenses/MODULES.txt)に取得対象のバージョンを記録し、対応するサブディレクトリに著作権表示とライセンス原文を保存しました。パッケージ作成時には、テスト用・ツール用の依存とサブディレクトリ内のライセンスを含め、モジュールグラフ全体から再取得します。特定の実行ファイルにリンクされる依存だけの一覧ではありません。
 
-Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`build-release.ps1`で作る実行ファイルを使います。`CODESIGN_CERT`はwtmuxと同じく**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値もwtmuxと同じ`http://timestamp.sectigo.com`です。
+Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`build-release.ps1`で作る実行ファイルを使います。サーバーのアイコン（Tq）は`go run ./scripts/icon`で生成し、`cmd/tque-server/tque.ico`（トレイとインストーラー）と`rsrc_windows_*.syso`（`tque-server.exe`に組み込み、「インストールされているアプリ」にも表示）をコミットしています。`CODESIGN_CERT`はwtmuxと同じく**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値もwtmuxと同じ`http://timestamp.sectigo.com`です。
 
 ```powershell
 # CODESIGN_CERTに証明書のサブジェクト名を設定した環境で実施

@@ -413,7 +413,7 @@ Server PC (Windows)                          ├─ tque-server ── SQLite (d
 
 ### Preparing the server PC
 
-1. Run the Windows installer. `tque-server` is registered to start at logon and starts after installation. The installer does not contain `tque.exe` and does not change PATH.
+1. Run the Windows installer. With “Start the tque server at logon” checked, `tque-server` is registered to start at logon. With “Start the tque server now” checked on the finish page, it starts after installation. Both are checked by default; an update keeps the previous logon choice. The installer does not contain `tque.exe` and does not change PATH.
 2. To use tasks on the server PC as well, place `tque.exe` from the ZIP anywhere you like.
 3. A tque icon appears in the notification area. Right-click it to open the menu.
 
@@ -436,7 +436,7 @@ The server uses these folders. `%LOCALAPPDATA%\tque\server\`, a `db_dir` created
 
 | Location | Contents |
 | --- | --- |
-| `%LOCALAPPDATA%\tque\server\` | `token` (shared token), `server.crt` and `server.key` (self-signed certificate and private key), `server-state.json` (database generation and highest used ID), `server.log` (log; moved to `server.log.1` above 1 MiB) |
+| `%LOCALAPPDATA%\tque\server\` | `token` (shared token), `server.crt` and `server.key` (self-signed certificate and private key), `server-state.json` (database generation and highest used ID), `server.log` (log; lines older than 90 days are removed at startup and once a day) |
 | `db_dir` (default `%LOCALAPPDATA%\tque\db\`) | `tque.db` (database), `backup\` (backups) |
 
 ### Connecting from other PCs
@@ -451,6 +451,44 @@ To accept connections from other PCs, enable the TLS listener on the server PC. 
 
 Port 8766 is used when the port is omitted. Allow inbound connections to this port in Windows Firewall.
 
+When the server starts with `listen_tls`, Windows Security may ask whether to allow this app on public and private networks.
+
+- Choose Allow to accept other PCs. If you choose Cancel, other PCs may not be able to connect.
+- An unsigned `tque-server.exe` shows the publisher as unknown.
+- To limit which PCs may connect, use `allow` and `deny` below.
+- To allow it after choosing Cancel, or to change the decision later (administrator rights are required):
+  1. Open Settings → Privacy & security → Windows Security → Firewall & network protection → Allow an app through firewall.
+  2. Click Change settings.
+  3. In the list of allowed apps and features, find `tque-server.exe`, check the box by its name and Private, then click OK. Leave Public unchecked unless other PCs connect over public networks.
+  4. If it is not listed, click Allow another app → Browse, choose `%LOCALAPPDATA%\Programs\tque\tque-server.exe`, add it, and check the boxes as in step 3.
+
+  ![Allow an app through firewall (Japanese Windows)](images/firewall-allow-app.ja.png)
+
+If another PC reports `cannot connect to the tque server … i/o timeout`, check the server PC in this order:
+
+1. The tray menu shows 稼働中 (running) with the `listen_tls` address (for example `[::]:8766`). If it shows 停止済み (stopped), choose 開始 (start).
+2. In PowerShell run as administrator, list the rules for `tque-server.exe`:
+
+   ```powershell
+   $exe = "$env:LOCALAPPDATA\Programs\tque\tque-server.exe"
+   Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Select-Object DisplayName, Action, Profile, Enabled
+   ```
+
+   If `$env:LOCALAPPDATA` in the administrator PowerShell does not point to the folder of the user who runs the server, write `C:\Users\<user>\AppData\Local\Programs\tque\tque-server.exe` instead.
+3. Delete any rule whose `Action` is `Block`. Choosing Cancel at the prompt creates such rules. Block rules take precedence over allow rules, so checking the boxes above is not enough while they exist.
+
+   ```powershell
+   Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule
+   ```
+
+4. If no rule has `Action` `Allow`, create one. Match `-LocalPort` to the port of `listen_tls`. On a private network, `-Profile Private` is enough.
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "tque server (TLS)" -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8766 -Action Allow -Profile Private,Public
+   ```
+
+5. Run `tque ls` on the other PC and confirm that it connects.
+
 To limit which PCs may connect, add `allow` and `deny`:
 
 ```json
@@ -464,7 +502,7 @@ To limit which PCs may connect, add `allow` and `deny`:
 - List address ranges (`192.168.1.0/24`) and single addresses (`192.168.1.50`), as many as needed. IPv6 is accepted.
 - A PC matching `deny` is refused (`deny` wins). With `allow`, only PCs matching `allow` are accepted. With only `deny`, every other PC is accepted.
 - A refused connection is closed before the TLS handshake, and its address is written to `server.log`. tque on a refused PC reports “cannot connect to the tque server” (exit code 4).
-- Connections from the same PC (`listen`) are not limited.
+- Connections from the same PC (`listen`) are not limited. Without configuration, `tque` on the server PC connects to `listen` (`127.0.0.1:8765`), so `127.0.0.1` need not be in `allow`. `allow` and `deny` apply only to `listen_tls`: a connection from the server PC to `listen_tls` (such as `https://127.0.0.1:8766`) is checked too, and is refused unless `127.0.0.1` is in `allow`.
 - An empty list (`[]`) or a malformed address stops the server from starting.
 
 Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. Press Ctrl+C in the displayed box to copy all of its text.
@@ -512,7 +550,7 @@ On all operating systems the configuration path is `~/.tque/config.json`. `~` de
 | `deny` | Server | PCs refused by `listen_tls`. Wins over `allow` |
 | `data_dir` | None | Data folder of 0.9 and earlier. Not used in 1.0.0; it may remain, but its value is still checked like other paths |
 
-Comments, unknown or duplicate keys, `null`, and empty paths are rejected. Environment variables such as `%USERPROFILE%` and `$HOME` are not expanded. Paths starting with `~/` are relative to the home directory; other relative paths are relative to the configuration file. In JSON, write a backslash twice (`"D:\\tque-db"`) or use `/`. An invalid configuration stops with an error.
+Comments, unknown or duplicate keys, `null`, and empty paths are rejected. Environment variables such as `%USERPROFILE%` and `$HOME` are not expanded. Paths starting with `~/` are relative to the home directory; other relative paths are relative to the configuration file. In JSON, write a backslash twice (`"D:\\tque-db"`) or use `/`. An invalid configuration stops with an error. The server shows the reason in a message box and stays in the notification area as 停止済み（設定エラー） (stopped, configuration error), both at launch and on the tray's 開始 (start) or 再起動 (restart). Fix the file, then choose 開始. The reason is also written to `server.log`.
 
 Do not set `db_dir` to a synchronized folder such as Dropbox.
 

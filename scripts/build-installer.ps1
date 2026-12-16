@@ -21,12 +21,16 @@ if ($Sign) {
 & (Join-Path $PSScriptRoot 'build-release.ps1') -OS windows -Arch $Arch
 $stage = Join-Path $repo ('dist/installer-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
+# The staging folder is removed at the end, also when a step fails.
+try {
 # The installer is for the server PC only; clients use the release binaries.
 Copy-Item -LiteralPath (Join-Path $repo "dist/tque-server-windows-$Arch.exe") -Destination (Join-Path $stage 'tque-server.exe')
 foreach ($file in @('LICENSE','README.md','README.ja.md','CHANGELOG.md')) { Copy-Item -LiteralPath (Join-Path $repo $file) -Destination $stage }
 $docsStage = Join-Path $stage 'docs'
 New-Item -ItemType Directory -Path $docsStage | Out-Null
 foreach ($file in @('user-manual.md','user-manual.ja.md')) { Copy-Item -LiteralPath (Join-Path $repo "docs/$file") -Destination $docsStage }
+# Pictures the manuals link to.
+Copy-Item -LiteralPath (Join-Path $repo 'docs/images') -Destination $docsStage -Recurse
 & (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses') -BinaryPath (Join-Path $stage 'tque-server.exe') -OS windows -Arch $Arch
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 $output = Join-Path $repo 'dist'
@@ -60,4 +64,7 @@ try {
 } finally {
     $env:TQUE_SIGNTOOL_PATH=$oldTool; $env:TQUE_SIGN_TIMESTAMP_URL=$oldURL; $env:TQUE_SIGN_MACHINE_STORE=$oldStore
     $env:TQUE_SIGN_CERT_SELECTOR=$oldSelector
+}
+} finally {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -111,13 +111,20 @@ func (c *Controller) Start() error {
 	cfg := c.Config
 	var err error
 	if c.Load != nil {
-		cfg, err = c.Load()
+		if cfg, err = c.Load(); err != nil {
+			// A configuration error leaves the server stopped, so it can be
+			// started again once the file is fixed.
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.cancel = nil
+			cancel()
+			c.set(Stopped, true, err)
+			return err
+		}
 	}
 	var srv *Server
-	if err == nil {
-		cfg.OnBackup = c.backupDone
-		srv, err = Start(ctx, cfg)
-	}
+	cfg.OnBackup = c.backupDone
+	srv, err = Start(ctx, cfg)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cancel = nil

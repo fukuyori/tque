@@ -33,6 +33,8 @@ chmod 755 "$stage/tque$suffix"
 cp LICENSE README.md README.ja.md CHANGELOG.md "$stage/"
 mkdir -p "$stage/docs"
 cp docs/user-manual.md docs/user-manual.ja.md "$stage/docs/"
+# Pictures the manuals link to.
+cp -R docs/images "$stage/docs/"
 bash scripts/collect-licenses.sh "$stage/third-party-licenses" "$stage/tque$suffix" "$target_os" "$target_arch"
 (cd "$work" && zip -q -r "$archive" "$name")
 (cd "$out" && if command -v sha256sum >/dev/null; then

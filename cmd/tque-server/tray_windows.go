@@ -57,10 +57,13 @@ func (t *tray) loop() {
 	for {
 		select {
 		case <-t.start.ClickedCh:
+			t.log.Printf("tray: start")
 			go t.run("start", func() error { return t.ctl.Start() })
 		case <-t.stop.ClickedCh:
+			t.log.Printf("tray: stop")
 			go t.run("stop", func() error { _, err := t.ctl.Stop(); return err })
 		case <-t.restart.ClickedCh:
+			t.log.Printf("tray: restart")
 			go t.run("restart", func() error { return t.ctl.Restart() })
 		case <-t.backup.ClickedCh:
 			go t.run("backup", func() error {
@@ -127,9 +130,27 @@ func (t *tray) renew() {
 }
 
 func (t *tray) run(what string, f func() error) {
-	if err := f(); err != nil && err != server.ErrBusy {
+	err := f()
+	if err == server.ErrBusy {
+		t.log.Printf("%s ignored: another operation is in progress", what)
+	}
+	if err != nil && err != server.ErrBusy {
 		t.log.Printf("%s failed: %v", what, err)
 		t.setNote(what + " に失敗: " + err.Error())
+		t.refresh()
+		if what == "start" || what == "restart" {
+			// The tooltip is too short for a configuration error, which
+			// names the file; show the whole reason.
+			message("サーバーを開始できませんでした。\n\n"+err.Error()+
+				"\n\n原因を取り除いてから（設定の誤りなら ~/.tque/config.json を直してから）、トレイの「開始」を選んでください。", windows.MB_ICONERROR)
+		}
+		return
+	}
+	if err == nil && what != "backup" {
+		// Start, stop and restart leave a line, so the log tells whether
+		// the server was running (backup logs its own line).
+		s := t.ctl.Snapshot()
+		t.log.Printf("%s", strings.TrimSpace(what+": "+s.State.Label()+" "+strings.Join(s.Addrs, ", ")))
 	}
 	t.refresh()
 }
@@ -155,6 +176,10 @@ func (t *tray) refresh() {
 	}
 	if s.BackupErr != nil {
 		label += "（バックアップ失敗）"
+	}
+	if s.State == server.Stopped && s.Err != nil {
+		// Stopped by a configuration error (Controller.Start).
+		label += "（設定エラー）"
 	}
 	if s.State == server.Failed {
 		if s.DBClosed {

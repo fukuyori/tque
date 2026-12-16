@@ -163,7 +163,7 @@ func TestStartRereadsConfigAndBackupErrorsAreShown(t *testing.T) {
 	if err := c.Start(); err == nil {
 		t.Fatal("start with a bad config")
 	}
-	if s := c.Snapshot(); s.State != Failed || !s.DBClosed || !s.CanStart() {
+	if s := c.Snapshot(); s.State != Stopped || !s.DBClosed || !s.CanStart() || s.Err == nil {
 		t.Fatalf("%+v", s)
 	}
 }
@@ -195,7 +195,7 @@ func TestRestartRereadsConfig(t *testing.T) {
 	if err := c.Restart(); err == nil {
 		t.Fatal("restart with a bad config")
 	}
-	if s := c.Snapshot(); s.State != Failed || !s.DBClosed || !s.CanStart() || s.CanRestart() {
+	if s := c.Snapshot(); s.State != Stopped || !s.DBClosed || !s.CanStart() || s.CanRestart() || s.Err == nil {
 		t.Fatalf("%+v", s)
 	}
 	c.Quit()

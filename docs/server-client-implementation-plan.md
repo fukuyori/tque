@@ -241,7 +241,7 @@
 実装上の選択（計画§6）:
 
 - 最大使用番号は、`IDFloor` とは別の `model.Document.MaxUsedID` で持つ。`IDFloor` は旧分割形式の読み込みだけで使う。
-- サーバーのログは `%LOCALAPPDATA%\tque\server\server.log` に出力し、1 MiBを超えたら `server.log.1` に回して1世代だけ残す。
+- サーバーのログは `%LOCALAPPDATA%\tque\server\server.log` に出力し、90日より古い行を起動時と1日1回削除する（2026-12-16に変更。以前は1 MiBを超えたら `server.log.1` に回して1世代だけ残していた）。トレイの「開始」「停止」「再起動」は、操作と結果を1行ずつ記録する。
 - `tque-server.exe` の版番号は、`go:embed` で親フォルダの `VERSION` を読めないため、ビルド時に `-ldflags -X main.version=<VERSION>` で埋め込む。版番号なしでビルドした場合は起動しない。
 - 分割形式のテスト（`cmd/split_test.go`、`internal/tui/split_test.go`）は、CLI・TUIが分割形式を使わなくなったため削除した。
 - `internal/storage` のテストは、旧形式への書き込みに依存する6ファイルを削除し、`decode_test.go`（スキーマ2〜6、不正な参照、メモ、日付）と `importread_test.go`（単一ファイル、分割形式、欠落、重複番号、ファイル間の依存、壊れたファイル、未完了のジャーナル、ファイルを変更しないこと）に置き換えた。

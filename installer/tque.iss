@@ -31,7 +31,9 @@ OutputDir={#OutputPath}
 OutputBaseFilename=tque-server-{#AppVersion}-windows-{#TargetArch}-setup
 Compression=lzma2
 SolidCompression=yes
+; Installed apps shows the icon linked into tque-server.exe (scripts/icon).
 UninstallDisplayIcon={app}\tque-server.exe
+SetupIconFile=..\cmd\tque-server\tque.ico
 LicenseFile={#StageDir}\LICENSE
 #ifdef EnableSigning
 SignTool=tque_sign
@@ -52,13 +54,18 @@ Source: "{#StageDir}\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recurs
 Source: "{#StageDir}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\third-party-licenses\*"; DestDir: "{app}\third-party-licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Tasks]
+; Checked by default; an update keeps the previous choice (UsePreviousTasks).
+Name: "autostart"; Description: "Start the tque server at logon"
+
 [Registry]
 ; The server starts at logon for the current user (design 9). No admin rights.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "tque-server"; ValueData: """{app}\tque-server.exe"""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "tque-server"; ValueData: """{app}\tque-server.exe"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-; Restart the server after installing or updating (design 9.2).
-Filename: "{app}\tque-server.exe"; Flags: nowait
+; Start the server after installing or updating (design 9.2). A checkbox on
+; the finish page, checked by default.
+Filename: "{app}\tque-server.exe"; Description: "Start the tque server now"; Flags: nowait postinstall
 
 [Code]
 { Stop the running server before files are replaced or removed (design 9.2).
@@ -95,4 +102,11 @@ var
 begin
   Result := StopServer(Message);
   if not Result then MsgBox(Message, mbError, MB_OK);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { Unchecking autostart on an update removes the logon entry. }
+  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('autostart') then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'tque-server');
 end;

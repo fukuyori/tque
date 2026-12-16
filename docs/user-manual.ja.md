@@ -25,7 +25,7 @@ tqueは、ターミナルで使うタスク管理アプリです。コマンド�
 
 ## 起動する
 
-実行ファイルはWindows、macOS、Linux向けです。OSとCPUに合うものを使用してください。`amd64`はx64、`arm64`はARM64向けです。実行時にGoや外部データベースは必要ありません。サーバー（`tque-server.exe`）はWindows専用で、Windowsインストーラーにだけ含まれます。インストーラーはサーバーPC用で、`tque.exe` は含みません。サーバーPCでも、`tque.exe` はZIPのものを置いて使います。macOS・Linuxで使う場合も、接続先のサーバーはWindows PCです。ビルド方法・ActionsのZIP取得方法は[README](../README.ja.md)、OSごとの検証状況は[実装・検証記録](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md)を参照してください。
+実行ファイルはWindows、macOS、Linux向けです。OSとCPUに合うものを使用してください。`amd64`はx64、`arm64`はARM64向けです。実行時にGoや外部データベースは必要ありません。サーバー（`tque-server.exe`）はWindows専用で、Windowsインストーラーにだけ含まれます。インストーラーはサーバーPC用で、`tque.exe` は含みません。サーバーPCでも、`tque.exe` はZIPのものをコピーして使います。macOS・Linuxで使う場合も、接続先のサーバーはWindows PCです。ビルド方法・ActionsのZIP取得方法は[README](../README.ja.md)、OSごとの検証状況は[実装・検証記録](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md)を参照してください。
 
 WindowsのPowerShellで、カレントディレクトリにある実行ファイルを起動する例です。
 
@@ -414,8 +414,8 @@ tque ls --all --blocked
 
 ### サーバーPCを用意する
 
-1. Windowsインストーラーでインストールします。ログオン時に`tque-server`が起動するよう登録され、インストール後に起動します。インストーラーは`tque.exe`を含まず、PATHも変更しません。
-2. サーバーPCでもタスクを使う場合は、ZIPの`tque.exe`を任意の場所に置きます。
+1. Windowsインストーラーでインストールします。途中の「Start the tque server at logon」をオンにすると、ログオン時に`tque-server`が起動するよう登録されます。完了画面の「Start the tque server now」をオンにすると、インストール後に起動します。どちらも既定はオンです。更新のときは、前回の自動起動の選択を引き継ぎます。インストーラーは`tque.exe`を含まず、PATHも変更しません。
+2. サーバーPCでもタスクを使う場合は、ZIPの`tque.exe`を任意のフォルダへコピーします。
 3. 通知領域（タスクトレイ）にtqueのアイコンが表示されます。右クリックでメニューを開きます。
 
 | メニュー | 動作 |
@@ -437,7 +437,7 @@ tque ls --all --blocked
 
 | 場所 | 内容 |
 | --- | --- |
-| `%LOCALAPPDATA%\tque\server\` | `token`（共有トークン）、`server.crt`・`server.key`（自己署名証明書と秘密鍵）、`server-state.json`（DB世代と最大使用番号）、`server.log`（ログ。1 MiBを超えると`server.log.1`に移す） |
+| `%LOCALAPPDATA%\tque\server\` | `token`（共有トークン）、`server.crt`・`server.key`（自己署名証明書と秘密鍵）、`server-state.json`（DB世代と最大使用番号）、`server.log`（ログ。90日より古い行は、サーバーの起動時と1日1回削除する） |
 | `db_dir`（既定は`%LOCALAPPDATA%\tque\db\`） | `tque.db`（DB）、`backup\`（バックアップ） |
 
 ### 他のPCから接続する
@@ -452,6 +452,44 @@ tque ls --all --blocked
 
 ポートを省略した場合は8766を使います。Windowsのファイアウォールで、このポートへの受信を許可してください。
 
+`listen_tls`を設定してサーバーを開始すると、Windowsセキュリティの「パブリック ネットワークとプライベート ネットワークにこのアプリへのアクセスを許可しますか?」という画面が出ることがあります。
+
+- 他のPCから接続する場合は「許可」を選びます。「キャンセル」を選ぶと、他のPCから接続できないことがあります。
+- 署名のない`tque-server.exe`では、「発行元」が「不明」と表示されます。
+- 接続できるPCを絞るには、下記の`allow`・`deny`を使います。
+- 「キャンセル」を選んだ後で許可する場合や、後から許可を変える場合は、次の手順で行います。管理者の権限が必要です。
+  1. 「設定 → プライバシーとセキュリティ → Windows セキュリティ → ファイアウォールとネットワーク保護 → ファイアウォールによるアプリケーションの許可」を開きます。
+  2. 右上の「設定の変更」を押します。
+  3. 「許可されたアプリおよび機能」の一覧で`tque-server.exe`を探し、名前の左と「プライベート」にチェックを入れて「OK」を押します。「パブリック」は、公共の無線LANなどで接続を受け付ける必要がなければ外しておきます。
+  4. 一覧にない場合は、「別のアプリの許可」→「参照」で`%LOCALAPPDATA%\Programs\tque\tque-server.exe`を選んで追加し、3と同じようにチェックを入れます。
+
+  ![ファイアウォールによるアプリケーションの許可](images/firewall-allow-app.ja.png)
+
+他のPCで`cannot connect to the tque server … i/o timeout`となる場合は、サーバーPCで次の順に確認します。
+
+1. トレイのメニューの状態が「稼働中」で、`listen_tls`のアドレス（例: `[::]:8766`）が表示されていることを確認します。「停止済み」なら「開始」を選びます。
+2. 管理者として実行したPowerShellで、`tque-server.exe`の規則を表示します。
+
+   ```powershell
+   $exe = "$env:LOCALAPPDATA\Programs\tque\tque-server.exe"
+   Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Select-Object DisplayName, Action, Profile, Enabled
+   ```
+
+   管理者のPowerShellで`$env:LOCALAPPDATA`がサーバーを使うユーザーのフォルダを指さない場合は、`C:\Users\<ユーザー名>\AppData\Local\Programs\tque\tque-server.exe`と直接書きます。
+3. `Action`が`Block`の規則があれば削除します。確認の画面で「キャンセル」を選ぶと、この規則が作られます。ブロックの規則は許可の規則より優先されるため、上の画面でチェックを入れても接続できません。
+
+   ```powershell
+   Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule
+   ```
+
+4. `Action`が`Allow`の規則がなければ、許可の規則を作ります。`-LocalPort`は`listen_tls`のポートに合わせます。ネットワークの種類が「プライベート」なら、`-Profile Private`だけでかまいません。
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "tque server (TLS)" -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8766 -Action Allow -Profile Private,Public
+   ```
+
+5. 他のPCで`tque ls`を実行し、接続できることを確認します。
+
 接続できるPCを絞る場合は、`allow`と`deny`を追加します。
 
 ```json
@@ -465,7 +503,7 @@ tque ls --all --blocked
 - 範囲（`192.168.1.0/24`）と1台のアドレス（`192.168.1.50`）を、配列にいくつでも書けます。IPv6も書けます。
 - `deny`に当てはまるPCは拒否します（`deny`が優先）。`allow`がある場合は、`allow`に当てはまるPCだけを受け付けます。`deny`だけを書いた場合は、それ以外をすべて受け付けます。
 - 拒否したPCからの接続は、暗号化のやり取りの前に切断し、`server.log`に接続元のアドレスを記録します。拒否されたPCのtqueは「cannot connect to the tque server」（終了コード4）になります。
-- 同じPCからの接続（`listen`）には適用しません。
+- 同じPCからの接続（`listen`）には適用しません。サーバーPC上の`tque`は、設定なしでは`listen`（`127.0.0.1:8765`）に接続するので、`allow`に`127.0.0.1`を書かなくても使えます。`allow`と`deny`が効くのは`listen_tls`への接続だけです。サーバーPC上から`https://127.0.0.1:8766`など`listen_tls`へ接続する場合は、`127.0.0.1`も`allow`の対象になり、`allow`に含めなければ拒否します。
 - 空の配列（`[]`）や、アドレスの形式の誤りがあると、サーバーは開始しません。
 
 次に、サーバーPCのトレイで「接続情報を表示」を選びます。表示された画面でCtrl+Cを押すと、全文をコピーできます。
@@ -513,7 +551,7 @@ tque ls --all --blocked
 | `deny` | サーバー | `listen_tls`への接続を拒否するPCの範囲。`allow`より優先 |
 | `data_dir` | なし | 0.9以前の保存先。1.0.0では使わない。旧版の設定が残っていてもよいが、値は他のパスと同じ規則で検査する |
 
-コメント、未知のキー、重複キー、`null`、空のパスは使えません。`%USERPROFILE%`や`$HOME`などの環境変数は展開しません。`~/`で始まるパスはホームディレクトリを基準に、その他の相対パスは設定ファイルのある場所を基準にします。JSON内でバックスラッシュを使う場合は`"D:\\tque-db"`のように二重にします。`/`を使うとこのエスケープが不要です。設定が不正な場合はエラーで停止します。
+コメント、未知のキー、重複キー、`null`、空のパスは使えません。`%USERPROFILE%`や`$HOME`などの環境変数は展開しません。`~/`で始まるパスはホームディレクトリを基準に、その他の相対パスは設定ファイルのある場所を基準にします。JSON内でバックスラッシュを使う場合は`"D:\\tque-db"`のように二重にします。`/`を使うとこのエスケープが不要です。設定が不正な場合はエラーで停止します。サーバーは、起動時もトレイの「開始」「再起動」でも、設定に誤りがあればメッセージボックスに理由を出し、「停止済み（設定エラー）」の状態でトレイに常駐します。設定を直してからトレイの「開始」を選んでください。理由は`server.log`にも記録します。
 
 `db_dir`には、Dropboxなどの同期フォルダを指定しないでください。
 
