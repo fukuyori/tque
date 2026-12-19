@@ -38,7 +38,7 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 ./.work/build/tque-$(go env GOOS)-$(go env GOARCH)
 ```
 
-`go.mod`のtoolchainはGo 1.27.3です。ビルド時に必要なツールチェーンと依存を取得します。実行時にGo、PowerShell、外部DBは不要です。Windows向けのビルドでは、サーバー `tque-server-windows-ARCH.exe` も作成し、`VERSION` の版番号を埋め込みます。
+`go.mod`のtoolchainはGo 1.27.3です。ビルド時に必要なツールチェーンと依存を取得します。実行時にGo、PowerShell、外部DBは不要です。サーバー `tque-server-OS-ARCH` も同時に作成し、`VERSION` の版番号を埋め込みます。
 
 ## CLI
 
@@ -79,7 +79,7 @@ tque rm 1 --cascade
 - 自動進捗は直下の子の表示進捗の平均です。`[manual]`は手動固定です。
 - 依存待ちは警告であり、編集や完了を禁止しません。外部のタスクから依存されているタスクの削除は拒否します。
 - 終了コードは0が成功、1が業務・設定・サーバーのエラー、2が引数エラー、3が結果不明、4がサーバーに接続できない（未送信のため再実行してよい）です。3の場合は同じ操作を再実行せず、表示された要求IDを `tque request 要求ID` で確認してください。
-- `tque export [ファイル]` は全タスクを `ls --json` と同じ形式で出力します。接続用のトークンの表示・再発行は、サーバーのトレイで行います。
+- `tque export [ファイル]` は全タスクを `ls --json` と同じ形式で出力します。接続用のトークンの表示・再発行は、サーバーPCで行います（Windowsはトレイ、macOS・Linuxは `tque-server --show-connection` と `--renew-token`）。
 
 `rm`は確認なしで削除し、Undoはありません。
 
@@ -124,14 +124,15 @@ TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最�
 
 ## サーバー
 
-tque 1.0.0では、1台のWindows PCで動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
+tque 1.1.0では、1台のPC（Windows・macOS・Linux）で動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
 
 - Windowsインストーラーはサーバー専用です。サーバーPCでだけ使い、`tque-server.exe` を導入します。サーバーはログオン時に起動し（インストール時に選択。既定はオン）、通知領域（タスクトレイ）に常駐します（開始・停止・再起動・今すぐバックアップ・接続情報を表示・トークンを再発行・終了）。
-- 0.9以前をWindowsインストーラーで導入したPCでは、1.0.0を使う前に、Windowsの「設定 → アプリ → インストールされているアプリ」から旧版のtqueをアンインストールしてください。旧版のアンインストーラーが、旧版の `tque.exe` と、旧版が追加したPATHの項目を削除します。0.9以前のデータのフォルダは削除しないので、アンインストール後に `tque import` で取り込めます。
+- macOS・Linuxでは、`tque-server` はZIPに入っています。トレイのアイコンはなく、`service/` のファイルでsystemdまたはlaunchdに登録して起動し、`--status`・`--restart`・`--backup`・`--show-connection`・`--renew-token`・`--quit` で操作します。
+- 0.9以前をWindowsインストーラーで導入したPCでは、1.0.0以降を使う前に、Windowsの「設定 → アプリ → インストールされているアプリ」から旧版のtqueをアンインストールしてください。旧版のアンインストーラーが、旧版の `tque.exe` と、旧版が追加したPATHの項目を削除します。0.9以前のデータのフォルダは削除しないので、アンインストール後に `tque import` で取り込めます。
 - クライアント `tque` は、サーバーPCを含むすべてのPCで、ZIPの実行ファイルをコピーして使います。どのPCでも同じ機能です。サーバーPCのクライアントは設定不要です。
-- 他のPCから接続する場合は、サーバーPCで `listen_tls`（既定のポートは8766）を設定し、トレイの「接続情報を表示」で表示したトークンと証明書のフィンガープリントを、各クライアントの `~/.tque/config.json` の `servers` に写します。クライアントはフィンガープリントで証明書を照合し、他のPCへ平文HTTPでトークンを送りません。
-- `allow`・`deny`で、`listen_tls`に接続できるPCの範囲を絞れます（`deny`優先）。Windowsのファイアウォールで、`tque-server.exe`の受信の許可が必要です。初めて待ち受けるときに出るWindowsセキュリティの画面で「キャンセル」を選んだ場合の直し方は、利用マニュアルを参照してください。
-- サーバーの設定に誤りがあると、理由をメッセージボックスで知らせ、停止した状態でトレイに常駐します。ログ（`server.log`）は90日分を残します。
+- 他のPCから接続する場合は、サーバーPCで `listen_tls`（既定のポートは8766）を設定し、トレイの「接続情報を表示」（macOS・Linuxは `tque-server --show-connection`）で表示したトークンと証明書のフィンガープリントを、各クライアントの `~/.tque/config.json` の `servers` に写します。クライアントはフィンガープリントで証明書を照合し、他のPCへ平文HTTPでトークンを送りません。
+- `allow`・`deny`で、`listen_tls`に接続できるPCの範囲を絞れます（`deny`優先）。Windowsでは、ファイアウォールで`tque-server.exe`の受信の許可が必要です。初めて待ち受けるときに出るWindowsセキュリティの画面で「キャンセル」を選んだ場合の直し方は、利用マニュアルを参照してください。
+- サーバーの設定に誤りがあると、Windowsでは理由をメッセージボックスで知らせ、停止した状態でトレイに常駐します。macOS・Linuxでは、起動時に理由を表示して終了します。ログ（`server.log`）は90日分を残します。
 - サーバーは開始時・1日1回・メニューからの指示でDBをバックアップし、20世代を残します。復旧は、サーバーを停止してファイルを差し替える手作業です。
 - 全PCで同じバージョンのtqueを使ってください。
 - 0.9以前のデータは自動では移行しません。`tque import フォルダ` で一度だけ取り込みます。
@@ -143,23 +144,23 @@ tque 1.0.0では、1台のWindows PCで動く `tque-server` がSQLiteのDBでタ
 `test-and-package`はブランチpush、`v*`タグのpush、pull request、手動実行で起動します。`VERSION`を検査し、Windows・macOS・Linuxでのテスト成功後、Ubuntu上で各OSのamd64／arm64向けに6種類のZIPを作成します。バージョンは`VERSION`から取得します。
 
 ```text
-tque-1.0.0-windows-amd64.zip
-tque-1.0.0-windows-arm64.zip
-tque-1.0.0-darwin-amd64.zip
-tque-1.0.0-darwin-arm64.zip
-tque-1.0.0-linux-amd64.zip
-tque-1.0.0-linux-arm64.zip
+tque-1.1.0-windows-amd64.zip
+tque-1.1.0-windows-arm64.zip
+tque-1.1.0-darwin-amd64.zip
+tque-1.1.0-darwin-arm64.zip
+tque-1.1.0-linux-amd64.zip
+tque-1.1.0-linux-arm64.zip
 ```
 
-`darwin`はmacOSです。ZIP内の同名ディレクトリに、クライアントのアプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`。サーバー`tque-server.exe`はWindowsインストーラーにだけ含めます）、英語・日本語のREADME、CHANGELOG、docs（日英の利用マニュアルと、マニュアルの画像）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
+`darwin`はmacOSです。ZIP内の同名ディレクトリに、クライアントのアプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`とサーバー`tque-server`、自動起動の登録用の`service/`。Windowsのサーバーはインストーラーにだけ含めます）、英語・日本語のREADME、CHANGELOG、docs（英語・日本語の利用マニュアルとその画像）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
 
 GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** から対象を取得します。各ArtifactにはZIPと`.zip.sha256`チェックサムを含みます。ダウンロードするアーカイブの中に目的のZIPがあるため、中のZIPも展開してください。実行ファイルはランナーの一時ディレクトリでビルドし、リポジトリの`dist`には置きません。バージョンタグのpush時は、以下の手順でReleaseにも登録します。タグ作成や署名付きインストーラー作成は行いません。
 
 ### バージョンタグによるRelease公開
 
-`VERSION`の値と同じ名前のタグをpushします。例えば`1.0.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
+`VERSION`の値と同じ名前のタグをpushします。例えば`1.1.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
 
-3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 1.0.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
+3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 1.1.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
 
 公開するのは**タグのpush時だけ**です。ブランチpush・pull request・手動実行ではArtifactsの作成までに留めます。公開ジョブだけに組込み`GITHUB_TOKEN`の`contents: write`を付与し、個人アクセストークンは不要です。再実行しても既存Releaseを上書きしません。アップロードが失敗した場合は、残ったRelease／下書きと添付内容を確認してから再試行してください。タグの作成・pushは利用者が明示的に行います。[GitHub CLIのRelease作成仕様](https://cli.github.com/manual/gh_release_create)を参照しています。
 
@@ -201,7 +202,7 @@ tque completion fish | source
 
 ## 配布用スクリプト
 
-`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。Windowsではクライアント`tque-windows-ARCH.exe`とサーバー`tque-server-windows-ARCH.exe`を作ります。`build-release.ps1 -Sign`を付けると、この2つに署名します（Windowsのみ。証明書の指定は下記のインストーラーと同じ`CODESIGN_CERT`）。クロスビルド成功は対象OSでの実行確認を意味しません。
+`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。対象OSの`tque`と`tque-server`を作ります。`build-release.ps1 -Sign`を付けると、この2つに署名します（Windowsのみ。証明書の指定は下記のインストーラーと同じ`CODESIGN_CERT`）。クロスビルド成功は対象OSでの実行確認を意味しません。
 
 配布物には`Copyright (c) 2026 fukuyori`を記載した本体の[LICENSE](LICENSE)を同梱します。パッケージ作成スクリプトはLICENSEの欠落や未確定のプレースホルダーを検査します。
 

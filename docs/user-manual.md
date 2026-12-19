@@ -2,11 +2,11 @@
 
 [English](user-manual.md) | [日本語](user-manual.ja.md)
 
-Applies to tque 1.0.0.
+Applies to tque 1.1.0.
 
-tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both connect to a server (`tque-server`) running on one Windows PC and use the data it manages, so several PCs can share the same tasks. A single PC also runs the server locally. This manual is in English; it does not change the language of messages displayed by the application.
+tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both connect to a server (`tque-server`) running on one PC (Windows, macOS, or Linux) and use the data it manages, so several PCs can share the same tasks. A single PC also runs the server locally. This manual is in English; it does not change the language of messages displayed by the application.
 
-Version 1.0.0 changes how data is stored. Data from 0.9 and earlier is not carried over automatically; follow [Importing data from earlier versions](#importing-data-from-earlier-versions).
+Version 1.0.0 changed how data is stored. Data from 0.9 and earlier is not carried over automatically; follow [Importing data from earlier versions](#importing-data-from-earlier-versions).
 
 ## Contents
 
@@ -23,7 +23,7 @@ Version 1.0.0 changes how data is stored. Data from 0.9 and earlier is not carri
 
 ## Starting tque
 
-Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server (`tque-server.exe`) runs on Windows only and ships only in the Windows installer. The installer is for the server PC and does not contain `tque.exe`; on the server PC too, use `tque.exe` from the ZIP. macOS and Linux clients connect to a Windows server PC. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
+Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server `tque-server` also runs on all three. On Windows it ships only in the installer, which is for the server PC and does not contain `tque.exe`; on the server PC too, use `tque.exe` from the ZIP. The macOS and Linux ZIPs contain both `tque` and `tque-server`. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
 
 After extracting a ZIP, open a terminal in the directory containing the executable.
 
@@ -402,16 +402,16 @@ Reopening a completed task with `undone` or Space in the TUI resets its stored p
 ```text
 Client PC (Windows / macOS / Linux) ── TLS ──┐
 Client PC ──────────────────────────── TLS ──┤
-Server PC (Windows)                          ├─ tque-server ── SQLite (db_dir)
+Server PC (Windows / macOS / Linux)          ├─ tque-server ── SQLite (db_dir)
   tque (CLI/TUI) ── 127.0.0.1 ───────────────┘
 ```
 
 - There is one fixed server. `tque-server` on the server PC performs all reads and writes.
 - Data is stored in an SQLite database on the server PC's local disk, never in a synchronized folder such as Dropbox.
-- Other PCs cannot connect while nobody is signed in on the server PC (for example right after a restart) or after signing out.
+- Other PCs cannot connect while nobody is signed in on the server PC (for example right after a restart) or after signing out. On Linux, lingering removes this limit (see below).
 - Use the same tque version on every PC. The server refuses requests from a different version (`VersionMismatch`).
 
-### Preparing the server PC
+### Preparing the server PC (Windows)
 
 1. Run the Windows installer. With “Start the tque server at logon” checked, `tque-server` is registered to start at logon. With “Start the tque server now” checked on the finish page, it starts after installation. Both are checked by default; an update keeps the previous logon choice. The installer does not contain `tque.exe` and does not change PATH.
 2. To use tasks on the server PC as well, place `tque.exe` from the ZIP anywhere you like.
@@ -430,16 +430,79 @@ Server PC (Windows)                          ├─ tque-server ── SQLite (d
 
 Stopping waits up to 30 seconds. If work is still running, the state becomes 失敗 with “DBは開いたまま。置き換え不可” (database still open; do not replace it). It changes to 停止済み by itself when the work finishes.
 
+### Preparing the server PC (macOS / Linux)
+
+On macOS and Linux the server has no tray icon. It runs in the background and is controlled with the options of `tque-server`.
+
+1. Extract the ZIP and, in the extracted folder, install both executables into `~/.local/bin`.
+
+   ```sh
+   mkdir -p ~/.local/bin
+   install -m 755 tque tque-server ~/.local/bin/
+   ```
+
+2. Register the server to start automatically.
+
+   Linux (systemd):
+
+   ```sh
+   mkdir -p ~/.config/systemd/user
+   cp service/tque-server.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now tque-server
+   ```
+
+   By default the server runs only while you are signed in. To run it from boot and after signing out, run `loginctl enable-linger` once.
+
+   macOS (launchd). The server runs while you are logged in:
+
+   ```sh
+   mkdir -p ~/Library/LaunchAgents
+   cp service/io.github.fukuyori.tque-server.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.fukuyori.tque-server.plist
+   ```
+
+3. Check it with `~/.local/bin/tque-server --status`.
+
+Without registration, running `tque-server` with no options starts the server in the foreground; Ctrl+C stops it. Only one server runs per user.
+
+| Command | Action |
+| --- | --- |
+| `tque-server --status` | Shows the state and listening addresses. Exit code 0 only while running |
+| `tque-server --restart` | Stops, rereads the configuration file, and starts again. With an invalid configuration file it reports the error and does not stop |
+| `tque-server --backup` | Creates a backup |
+| `tque-server --show-connection` | Shows the token and fingerprint |
+| `tque-server --renew-token` | Renews the token after confirmation |
+| `tque-server --quit` | Closes the database, ends the server, and waits for it to exit (up to 35 seconds) |
+
+After `--quit`, start the server again with `systemctl --user restart tque-server` on Linux, or `launchctl kickstart gui/$(id -u)/io.github.fukuyori.tque-server` on macOS. Otherwise it starts at the next sign-in.
+
+To update, install the new executables as in step 1, then restart the process with `systemctl --user restart tque-server` or `launchctl kickstart -k gui/$(id -u)/io.github.fukuyori.tque-server`. `--restart` keeps the old executable running.
+
+To remove the server, run `systemctl --user disable --now tque-server` or `launchctl bootout gui/$(id -u)/io.github.fukuyori.tque-server`, then delete the registered file and the executables. The database is not deleted.
+
+### Local connection and folders
+
 On the server PC, tque connects to the local server (`http://127.0.0.1:8765`) and reads the token automatically. No configuration is needed.
 
-The server uses these folders. `%LOCALAPPDATA%\tque\server\`, a `db_dir` created by the server, and `backup\` are restricted to the user running the server. If `db_dir` names an existing folder, its access rights are not changed; set them yourself if needed.
+The server uses these folders. The server folder, a `db_dir` created by the server, and `backup\` are restricted to the user running the server. If `db_dir` names an existing folder, its access rights are not changed; set them yourself if needed.
+
+| OS | Server folder | Default `db_dir` |
+| --- | --- | --- |
+| Windows | `%LOCALAPPDATA%\tque\server\` | `%LOCALAPPDATA%\tque\db\` |
+| macOS | `~/Library/Application Support/tque/server/` | `~/Library/Application Support/tque/db/` |
+| Linux | `~/.local/share/tque/server/` | `~/.local/share/tque/db/` |
 
 | Location | Contents |
 | --- | --- |
-| `%LOCALAPPDATA%\tque\server\` | `token` (shared token), `server.crt` and `server.key` (self-signed certificate and private key), `server-state.json` (database generation and highest used ID), `server.log` (log; lines older than 90 days are removed at startup and when a line is written 24 hours or more after the previous removal) |
-| `db_dir` (default `%LOCALAPPDATA%\tque\db\`) | `tque.db` (database), `backup\` (backups) |
+| Server folder | `token` (shared token), `server.crt` and `server.key` (self-signed certificate and private key), `server-state.json` (database generation and highest used ID), `server.log` (log; lines older than 90 days are removed at startup and when a line is written 24 hours or more after the previous removal) |
+| `db_dir` | `tque.db` (database), `backup\` (backups) |
+
+On macOS and Linux the server folder also holds `server.lock` and `server.sock`, which the options above use. Do not delete them while the server is running. With systemd the log is also available from `journalctl --user -u tque-server`.
 
 ### Connecting from other PCs
+
+The steps below name the tray menu items of Windows. On a macOS or Linux server PC, use the options instead: `--restart` for 再起動, `--show-connection` for 接続情報を表示, and `--renew-token` for トークンを再発行.
 
 To accept connections from other PCs, enable the TLS listener on the server PC. Add `listen_tls` to the server PC's `~/.tque/config.json`, then choose 再起動 (restart) in the tray.
 
@@ -449,7 +512,7 @@ To accept connections from other PCs, enable the TLS listener on the server PC. 
 }
 ```
 
-Port 8766 is used when the port is omitted. Allow inbound connections to this port in Windows Firewall.
+Port 8766 is used when the port is omitted. Allow inbound connections to this port in the firewall of the server PC.
 
 When the server starts with `listen_tls`, Windows Security may ask whether to allow this app on public and private networks.
 
@@ -505,7 +568,7 @@ To limit which PCs may connect, add `allow` and `deny`:
 - Connections from the same PC (`listen`) are not limited. Without configuration, `tque` on the server PC connects to `listen` (`127.0.0.1:8765`), so `127.0.0.1` need not be in `allow`. `allow` and `deny` apply only to `listen_tls`: a connection from the server PC to `listen_tls` (such as `https://127.0.0.1:8766`) is checked too: when `allow` is set, it is refused unless `127.0.0.1` is in `allow` (without `allow`, it is accepted unless `deny` matches).
 - An empty list (`[]`) or a malformed address stops the server from starting.
 
-Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. Press Ctrl+C in the displayed box to copy all of its text. The copied token stays on the clipboard. After pasting, copy other text to replace it. If clipboard history (Windows + V) is on, delete the entry from the history too. If the clipboard is synced between PCs, the token reaches them as well.
+Next, choose 接続情報を表示 (show connection details) in the tray on the server PC. On Windows, press Ctrl+C in the displayed box to copy all of its text. The copied token stays on the clipboard. After pasting, copy other text to replace it. If clipboard history (Windows + V) is on, delete the entry from the history too. If the clipboard is synced between PCs, the token reaches them as well.
 
 Copy the displayed `token` and `fingerprint` by hand into `~/.tque/config.json` on each client PC:
 
@@ -529,7 +592,7 @@ Copy the displayed `token` and `fingerprint` by hand into `~/.tque/config.json` 
 
 ### Renewing the token
 
-If the token leaks or a PC is lost, choose トークンを再発行 (renew token) in the tray on the server PC and confirm with Yes.
+If the token leaks or a PC is lost, choose トークンを再発行 (renew token) in the tray on the server PC and confirm with Yes (macOS / Linux: `tque-server --renew-token`, then `y`).
 
 The old token stops working immediately. Put the new token into the configuration of every remaining client. The token is shared by all PCs, so a single PC cannot be revoked on its own.
 
@@ -543,18 +606,18 @@ On all operating systems the configuration path is `~/.tque/config.json`. `~` de
 | --- | --- | --- |
 | `server` | Client | Default server name. Without it, the server on the same PC |
 | `servers` | Client | `url`, `token`, and `fingerprint` for each server |
-| `db_dir` | Server | Database and backup folder. Default `%LOCALAPPDATA%\tque\db\` |
+| `db_dir` | Server | Database and backup folder. The default depends on the OS (see [Local connection and folders](#local-connection-and-folders)) |
 | `listen` | Server | Local listener. Default `127.0.0.1:8765`. Loopback addresses only |
 | `listen_tls` | Server | TLS listener for the LAN. Disabled by default |
 | `allow` | Server | PCs that may connect to `listen_tls`. All when omitted |
 | `deny` | Server | PCs refused by `listen_tls`. Wins over `allow` |
-| `data_dir` | None | Data folder of 0.9 and earlier. Not used in 1.0.0; it may remain, but its value is still checked like other paths |
+| `data_dir` | None | Data folder of 0.9 and earlier. Not used since 1.0.0; it may remain, but its value is still checked like other paths |
 
-Comments, unknown or duplicate keys, `null`, and empty paths are rejected. Environment variables such as `%USERPROFILE%` and `$HOME` are not expanded. Paths starting with `~/` are relative to the home directory; other relative paths are relative to the configuration file. In JSON, write a backslash twice (`"D:\\tque-db"`) or use `/`. An invalid configuration stops with an error. The server shows the reason in a message box and stays in the notification area as 停止済み（設定エラー） (stopped, configuration error), both at launch and on the tray's 開始 (start) or 再起動 (restart). Fix the file, then choose 開始. The reason is also written to `server.log`.
+Comments, unknown or duplicate keys, `null`, and empty paths are rejected. Environment variables such as `%USERPROFILE%` and `$HOME` are not expanded. Paths starting with `~/` are relative to the home directory; other relative paths are relative to the configuration file. In JSON, write a backslash twice (`"D:\\tque-db"`) or use `/`. An invalid configuration stops with an error. On macOS and Linux, a server that is starting reports the reason and exits. On Windows, the server shows the reason in a message box and stays in the notification area as 停止済み（設定エラー） (stopped, configuration error), both at launch and on the tray's 開始 (start) or 再起動 (restart). Fix the file, then choose 開始. The reason is also written to `server.log`.
 
 Do not set `db_dir` to a synchronized folder such as Dropbox.
 
-After editing the configuration, restart tque on clients; on the server PC, choose 再起動 (restart) in the tray (stop and start works too). The server reads the configuration only when it starts. TUI `r` does not reload configuration.
+After editing the configuration, restart tque on clients; on the server PC, choose 再起動 (restart) in the tray (stop and start works too), or run `tque-server --restart` on macOS / Linux. The server reads the configuration only when it starts. TUI `r` does not reload configuration.
 
 ### Importing data from earlier versions
 
@@ -563,9 +626,9 @@ Data from 0.9 and earlier (`tasks.json` and `tasks/`) is imported into an empty 
 1. Quit the old tque on every PC.
 2. On each PC that ever changed the old data, start the old tque once and quit it, so it finishes any interrupted save recorded on that PC.
 3. Confirm that synchronization (for example Dropbox) has finished on every PC.
-4. Update every PC to 1.0.0 and prepare the server.
-5. If the server is running and has ever been written to (for example during a test), choose 停止 (stop) in the tray, rename `tque.db` in `db_dir`, then choose 開始 (start). A new empty database is created.
-6. Make sure the server is running; the import needs it. If the tray does not show 稼働中 (running), choose 開始 (start); if the server was quit, launch `tque-server.exe`. Then run:
+4. Update every PC to 1.1.0 and prepare the server.
+5. If the server is running and has ever been written to (for example during a test), choose 停止 (stop) in the tray, rename `tque.db` in `db_dir`, then choose 開始 (start). On macOS / Linux, use `tque-server --quit`, rename the file, and start the server again. A new empty database is created.
+6. Make sure the server is running; the import needs it. If the tray does not show 稼働中 (running), choose 開始 (start); if the server was quit, launch `tque-server.exe`. On macOS / Linux, check with `tque-server --status`. Then run:
 
 ```text
 tque import "D:/Dropbox/tque"
@@ -575,7 +638,7 @@ tque reports the number of tasks and the highest used ID. Internal IDs, display 
 
 - Only a server that has never been written to or imported into accepts an import (`AlreadyInitialized`). A server whose tasks were all deleted does not qualify.
 - Import is refused when split files are missing (`IncompleteData`), display IDs are duplicated (`DuplicateIDs` for split data, `CorruptData` for single-file data), this PC has an unfinished save record (`RecoveryPending`), or the files changed while being read (`DataChanged`). Repair the data with the old tque, then retry.
-- To import again, stop using every client, stop the server from the tray, rename `tque.db` in `db_dir`, start the server, and run `import` again.
+- To import again, stop using every client, stop the server from the tray (macOS / Linux: `tque-server --quit`), rename `tque.db` in `db_dir`, start the server, and run `import` again.
 - An old tque left on any PC can still change the old files, which then disagree with the server. Update every PC at the same time.
 
 ### Uninstalling the server
@@ -617,7 +680,7 @@ To remove everything, do the following in order. A deleted database and token ca
 
 ### Backups
 
-The server writes a backup to `db_dir\backup\` when it starts, once a day while running, and when you choose 今すぐバックアップ in the tray. Files are named `tque-<UTC time>.db`. Each backup is integrity-checked before it is kept, and 20 generations are kept. When a start-up or scheduled backup fails, it is logged and the tray status shows “（バックアップ失敗）” (backup failed) until a later backup succeeds. Frequent stops and starts push out older generations, so how far back you can go is not guaranteed.
+The server writes a backup to `db_dir\backup\` when it starts, once a day while running, and when you choose 今すぐバックアップ in the tray (macOS / Linux: `tque-server --backup`). Files are named `tque-<UTC time>.db`. Each backup is integrity-checked before it is kept, and 20 generations are kept. When a start-up or scheduled backup fails, it is logged and the tray status or `--status` shows “（バックアップ失敗）” (backup failed) until a later backup succeeds. Frequent stops and starts push out older generations, so how far back you can go is not guaranteed.
 
 Before upgrading the database format, the server also saves the old database as `pre-migrate-v<version>-<time>.db`. This file does not count toward the 20 generations.
 
@@ -626,10 +689,10 @@ Backups are on the same disk as the database. To survive a disk failure, copy th
 ### Restoring a backup
 
 1. Stop using every client.
-2. Choose 停止 in the tray and wait for 停止済み.
+2. Choose 停止 in the tray and wait for 停止済み. On macOS / Linux, run `tque-server --quit` and check that it succeeds.
 3. Rename `tque.db` in `db_dir` (for example to `tque.db.old`) and keep it.
 4. Copy the backup to `tque.db`.
-5. Choose 開始 in the tray.
+5. Choose 開始 in the tray. On macOS / Linux, start the server again as described under [Preparing the server PC (macOS / Linux)](#preparing-the-server-pc-macos--linux).
 
 - If `tque.db-journal` exists, do not replace the file yet. Start and stop the server once first.
 - Changes after the backup are lost. The server detects the replaced database and the TUI reloads everything. Requests from before the replacement are reported as 確認不能 (unverifiable) by `tque request`.
@@ -657,7 +720,7 @@ Backups are on the same disk as the database. To survive a disk failure, copy th
 | CorruptData | The data given to `import` is damaged. Check the old data |
 | UnsupportedSchema | Check application/data compatibility; do not manually change the schema number |
 | CommitUncertain / exit code 3 | The change may already be applied. Do not repeat it; check with `tque request REQUEST-ID` |
-| Exit code 4 | Cannot connect. Check the server state in the server PC's tray and the client configuration |
+| Exit code 4 | Cannot connect. Check the server state in the server PC's tray (macOS / Linux: `tque-server --status`) and the client configuration |
 
 When the result is unknown, TUI updates are disabled. Press `r`, then inspect the list or details. Reloading does not automatically resend a draft. In the CLI use `tque request` or `ls --all` to check the result; take particular care not to duplicate an addition.
 

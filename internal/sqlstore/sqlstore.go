@@ -54,6 +54,8 @@ func DSN(path string) string {
 	q.Add("_pragma", "journal_mode(DELETE)")
 	q.Add("_pragma", "busy_timeout(10000)")
 	q.Add("_pragma", "synchronous(FULL)")
+	// macOS: fsync alone does not flush the drive cache. No effect elsewhere.
+	q.Add("_pragma", "fullfsync(1)")
 	return "file:" + filepath.ToSlash(path) + "?" + q.Encode()
 }
 

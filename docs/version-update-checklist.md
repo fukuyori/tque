@@ -1,6 +1,6 @@
 # バージョン更新チェックリスト
 
-- `VERSION`: アプリの版番号を定義する唯一のファイル。main.goがgo:embedで取り込み、インストーラースクリプトも同じファイルを読む。`tque-server.exe` は `go:embed` で親フォルダを読めないため、`scripts/build-release.ps1` / `.sh` が `-ldflags -X main.version=<VERSION>` で埋め込む。サーバーとクライアントは版番号の完全一致を要求するので、両方を同じVERSIONでビルドする。
+- `VERSION`: アプリの版番号を定義する唯一のファイル。main.goがgo:embedで取り込み、インストーラースクリプトも同じファイルを読む。`tque-server` は `go:embed` で親フォルダを読めないため、`scripts/build-release.ps1` / `.sh` が `-ldflags -X main.version=<VERSION>` で埋め込む。サーバーとクライアントは版番号の完全一致を要求するので、両方を同じVERSIONでビルドする。
 - `CHANGELOG.md`: 対応する変更履歴を追加する。リリース済みか否かなど、後で古くなる状態は書かない。
 - `README.md`、`README.ja.md`、`docs/implementation-status.md`: 掲載する例と検証結果を確認する。過去の設計・レビュー記録の日付は書き換えない。
 - `docs/user-manual.md`、`docs/user-manual.ja.md`: 英語・日本語両方の対象バージョン、コマンド・キー操作、設定と保存・復旧の説明を実装と照合する。
@@ -11,6 +11,7 @@
 - `scripts/build-release.ps1` / `.sh`、`scripts/build-installer.ps1`、`installer/tque.iss`: 版番号を手動埋込みせずVERSIONを使用することを確認する。
 - ビルド後の`--version`、Inno SetupのAppVersion、配布ファイル名を確認する。
 - サーバーの確認: `tque-server.exe` の起動、トレイの表示、`--quit` の終了コード、クライアントとの版番号の一致、トレイの「接続情報を表示」「トークンを再発行」、サーバー専用インストーラー（自動起動の選択とRunキーの登録・削除、完了画面の起動の選択、更新時の停止と再起動、アンインストール時の削除）を確認する。
+- macOS・Linuxのサーバーの確認: ZIPに `tque-server`・`service/`・`third-party-licenses-server/` があること、systemd・launchdへの登録、`tque-server` の各オプションと終了コードを確認する。
 - 対象OS/CPUのネイティブ実行、端末操作、署名、インストール・アンインストールを個別に確認する。
 - パッケージのthird-party-licensesとチェックサムを更新する。ZIPの`.zip.sha256`も照合する。コード署名とmacOS公証を混同しない。
 

@@ -38,7 +38,7 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 ./.work/build/tque-$(go env GOOS)-$(go env GOARCH)
 ```
 
-The toolchain specified in `go.mod` is Go 1.27.3. Building may download that toolchain and dependencies. Running the application does not require Go, PowerShell, or an external database. A Windows build also produces the server, `tque-server-windows-ARCH.exe`, with the version from `VERSION` embedded.
+The toolchain specified in `go.mod` is Go 1.27.3. Building may download that toolchain and dependencies. Running the application does not require Go, PowerShell, or an external database. Each build also produces the server, `tque-server-OS-ARCH`, with the version from `VERSION` embedded.
 
 The examples below assume the executable is named `tque` and is on PATH. Otherwise, replace `tque` with its path, such as `.\tque.exe` in PowerShell.
 
@@ -82,7 +82,7 @@ Use `tque renumber 8 6` (or `i` in the TUI) to change display numbers. Deleted n
 - Incomplete dependencies produce a warning; they do not prevent editing or completion. Tasks referenced by dependencies outside the deletion set cannot be deleted.
 - `rm ID` deletes without a confirmation prompt. `rm ID --cascade` also deletes all descendants. There is no undo.
 - Exit codes: 0 success, 1 task/configuration/server error, 2 usage error, 3 result unknown, 4 cannot connect (nothing sent; safe to retry). For code 3, do not repeat the change; check the displayed request ID with `tque request REQUEST-ID`.
-- `tque export [FILE]` writes every task in the `ls --json` format. The connection token is shown and renewed from the server's tray menu.
+- `tque export [FILE]` writes every task in the `ls --json` format. The connection token is shown and renewed on the server PC: from the tray menu on Windows, with `tque-server --show-connection` and `--renew-token` on macOS and Linux.
 
 ## TUI
 
@@ -125,14 +125,15 @@ Each change is saved individually. Update keys pressed during a save are ignored
 
 ## Server
 
-tque 1.0.0 keeps tasks in an SQLite database managed by `tque-server` on one Windows PC. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
+tque 1.1.0 keeps tasks in an SQLite database managed by `tque-server` on one PC running Windows, macOS, or Linux. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
 
 - The Windows installer is for the server only. Use it on the server PC to install `tque-server.exe`. The server starts at logon (an installer option, checked by default) and lives in the notification area (start, stop, restart, back up now, show connection details, renew token, quit).
-- On a PC where 0.9 or earlier was installed with the Windows installer, uninstall the old tque from Windows Settings → Apps → Installed apps before using 1.0.0. The old uninstaller removes the old `tque.exe` and the PATH entry it added. It does not delete the data folder of 0.9 and earlier, so you can still run `tque import` afterwards.
+- On macOS and Linux, `tque-server` is in the ZIP. It runs without a tray icon, started by systemd or launchd with the files in `service/`, and is controlled with `--status`, `--restart`, `--backup`, `--show-connection`, `--renew-token`, and `--quit`.
+- On a PC where 0.9 or earlier was installed with the Windows installer, uninstall the old tque from Windows Settings → Apps → Installed apps before using 1.0.0 or later. The old uninstaller removes the old `tque.exe` and the PATH entry it added. It does not delete the data folder of 0.9 and earlier, so you can still run `tque import` afterwards.
 - The client `tque` is the executable from the ZIP on every PC, including the server PC, and has the same features everywhere. Clients on the server PC need no configuration.
-- To accept other PCs, set `listen_tls` (default port 8766) on the server PC, choose 接続情報を表示 (show connection details) in the tray, and copy the token and certificate fingerprint into each client's `~/.tque/config.json` under `servers`. Clients verify the pinned fingerprint and never send the token over plain HTTP to another PC.
-- `allow` and `deny` limit which PCs may connect to `listen_tls` (`deny` wins). Windows Firewall must allow inbound connections to `tque-server.exe`; if Cancel was chosen at the Windows Security prompt shown when the server first listens, see the manual for the fix.
-- On a configuration error the server shows the reason in a message box and stays in the tray, stopped. Its log (`server.log`) keeps 90 days.
+- To accept other PCs, set `listen_tls` (default port 8766) on the server PC, show the connection details (接続情報を表示 in the tray, or `tque-server --show-connection`), and copy the token and certificate fingerprint into each client's `~/.tque/config.json` under `servers`. Clients verify the pinned fingerprint and never send the token over plain HTTP to another PC.
+- `allow` and `deny` limit which PCs may connect to `listen_tls` (`deny` wins). On Windows, the firewall must allow inbound connections to `tque-server.exe`; if Cancel was chosen at the Windows Security prompt shown when the server first listens, see the manual for the fix.
+- On a configuration error the Windows server shows the reason in a message box and stays in the tray, stopped; on macOS and Linux a start reports the reason and exits. The log (`server.log`) keeps 90 days.
 - The server backs up the database at start, daily, and on demand, keeping 20 generations. Restoring is a manual file replacement while the server is stopped.
 - Every PC must run the same tque version.
 - Data from 0.9 and earlier is not migrated automatically; import it once with `tque import FOLDER`.
@@ -146,23 +147,23 @@ The `test-and-package` workflow runs on branch pushes, `v*` tag pushes, pull req
 ZIP names use the version in `VERSION`:
 
 ```text
-tque-1.0.0-windows-amd64.zip
-tque-1.0.0-windows-arm64.zip
-tque-1.0.0-darwin-amd64.zip
-tque-1.0.0-darwin-arm64.zip
-tque-1.0.0-linux-amd64.zip
-tque-1.0.0-linux-arm64.zip
+tque-1.1.0-windows-amd64.zip
+tque-1.1.0-windows-arm64.zip
+tque-1.1.0-darwin-amd64.zip
+tque-1.1.0-darwin-arm64.zip
+tque-1.1.0-linux-amd64.zip
+tque-1.1.0-linux-arm64.zip
 ```
 
-`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque.exe` on Windows or `tque` on macOS/Linux (the server `tque-server.exe` ships only in the Windows installer), both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
+`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque.exe` on Windows or the client `tque`, the server `tque-server`, and the `service/` registration files on macOS/Linux (on Windows the server ships only in the installer), both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
 
 In GitHub, open **Actions → test-and-package → a successful run → Artifacts**, then download the desired target. Each artifact includes the ZIP and its `.zip.sha256` checksum. The artifact download is a wrapper archive containing the named ZIP; extract that ZIP as well. Builds use the runner's temporary directory rather than placing bare executables in the repository's `dist` directory. A version-tag push also publishes a GitHub Release as described below. The workflow does not create tags or signed installers.
 
 ### Publish a version-tag release
 
-Push a tag named exactly as the contents of `VERSION`, such as `1.0.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
+Push a tag named exactly as the contents of `VERSION`, such as `1.1.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
 
-After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 1.0.0` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
+After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 1.1.0` with automatically generated notes. The assets are six ZIP files and six `.zip.sha256` files; download them directly from the repository's Releases page. These are application binaries, not signed installers.
 
 Only a **tag push** publishes a release. Branch pushes, pull requests, and manual workflow dispatch only build artifacts. The release job alone receives `contents: write` through the built-in `GITHUB_TOKEN`; no personal access token is needed. An existing release is not overwritten on reruns. If uploading fails, inspect the existing release/draft and assets before retrying. Tag creation and pushing remain explicit maintainer actions. See [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
 
@@ -204,7 +205,7 @@ tque completion fish | source
 
 ## Other distribution scripts
 
-`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. On Windows it builds the client `tque-windows-ARCH.exe` and the server `tque-server-windows-ARCH.exe`; with `-Sign` it signs both (Windows only; the certificate is chosen by `CODESIGN_CERT` as for the installer below). The Bash equivalent accepts OS, architecture, and output directory as positional arguments. Existing local build defaults still use `dist`; CI specifies a temporary output directory explicitly.
+`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. It builds `tque` and `tque-server` for the target; with `-Sign` it signs both (Windows only; the certificate is chosen by `CODESIGN_CERT` as for the installer below). The Bash equivalent accepts OS, architecture, and output directory as positional arguments. Existing local build defaults still use `dist`; CI specifies a temporary output directory explicitly.
 
 Distribution includes the project's [LICENSE](LICENSE), with `Copyright (c) 2026 fukuyori`. Packaging scripts reject missing or unresolved licensing information.
 
@@ -220,11 +221,13 @@ To select by a 40-digit SHA1 thumbprint instead, set `CODESIGN_CERT` to that thu
 
 For macOS/Linux tar.gz packaging, use `bash scripts/package-release.sh OS ARCH`. It includes licenses and creates a SHA256 checksum. macOS signing and notarization require separate work.
 
-To copy an extracted Unix executable into a user-owned directory:
+The macOS and Linux packages hold the license files of the client in `third-party-licenses/` and those of the server in `third-party-licenses-server/`.
+
+To install the extracted Unix executables into a user-owned directory:
 
 ```sh
 mkdir -p "$HOME/.local/bin"
-install -m 755 tque "$HOME/.local/bin/tque"
+install -m 755 tque tque-server "$HOME/.local/bin/"
 ```
 
 Add `~/.local/bin` to PATH in your shell configuration if needed. tque does not change shell configuration.

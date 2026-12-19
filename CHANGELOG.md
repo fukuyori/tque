@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0
+
+サーバーとクライアントは同じバージョンが必要なため、全PCを同時に更新する。DBの形式は1.0.0と同じ。
+
+### 追加
+
+- サーバー `tque-server` がmacOSとLinuxでも動作する。トレイはなく、画面のない常駐プロセスとして動き、`--status`・`--restart`・`--backup`・`--show-connection`・`--renew-token`・`--quit` で操作する。
+- 自動起動の登録用に、systemdのユーザーユニットとlaunchdのエージェントのファイルを `service/` に追加。
+- macOS・LinuxのZIPとtar.gzに、`tque-server`、`service/`、サーバーの依存ライセンス（`third-party-licenses-server/`）を追加。
+
+### 変更
+
+- macOS・Linuxのサーバーのフォルダと `db_dir` の既定を、macOSは `~/Library/Application Support/tque/`、Linuxは `~/.local/share/tque/` の下とした。
+- 開始時のバックアップを、待受ポートを確保した後に作成する。ポートの競合で開始に失敗したときは作成しないため、古い世代を押し出さない。
+- macOSで、DBの書き込みをディスクまで書き出す設定（`fullfsync`）を有効にした。
+
 ## 1.0.0
 
 互換性のない変更を含む。0.9以前のデータは自動では移行しない。`tque import` で取り込む。全PCを同じバージョンに更新する。

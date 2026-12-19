@@ -18,6 +18,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -32,16 +33,34 @@ const (
 	StateFile = "server-state.json"
 )
 
+// base is the per-user folder for data that must persist and stay on this PC:
+//
+//	Windows  %LOCALAPPDATA%\tque
+//	macOS    ~/Library/Application Support/tque
+//	others   ~/.local/share/tque
+//
+// XDG_DATA_HOME is not used: a service manager does not see variables set in
+// the shell's start-up files, and the server and the clients on the server PC
+// must agree on the folder.
 func base() (string, error) {
-	// On Windows this is %LOCALAPPDATA%.
-	d, err := os.UserCacheDir()
+	if runtime.GOOS == "windows" {
+		d, err := os.UserCacheDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(d, "tque"), nil
+	}
+	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(d, "tque"), nil
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(home, "Library", "Application Support", "tque"), nil
+	}
+	return filepath.Join(home, ".local", "share", "tque"), nil
 }
 
-// Dir is %LOCALAPPDATA%\tque\server.
+// Dir is the server folder, "server" under base.
 func Dir() (string, error) {
 	b, err := base()
 	if err != nil {
@@ -50,7 +69,7 @@ func Dir() (string, error) {
 	return filepath.Join(b, "server"), nil
 }
 
-// DefaultDBDir is %LOCALAPPDATA%\tque\db.
+// DefaultDBDir is the default db_dir, "db" under base.
 func DefaultDBDir() (string, error) {
 	b, err := base()
 	if err != nil {

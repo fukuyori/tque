@@ -1,5 +1,13 @@
 # 実装・検証記録
 
+## 1.1.0のmacOS・Linuxのサーバー（2026-12-19）
+
+`tque-server` をmacOS・Linuxでも動くようにした。設計は[§9.3](server-client-design.md)を参照。以下の1.0.0の記録は、Windowsだけで動いていた時点のものである。
+
+Linux amd64で `go vet ./...`（windows・darwin・linux向け）と `go test ./...` は成功し、`cmd/tque-server` と `internal/server` は `-race` でも成功した。`scripts/package-zip.sh` で作ったZIPの実行ファイルを、分離したホームで起動し、同じPCからの接続、ピン留めしたTLSでの接続、`--status`・`--show-connection`・`--quit`、SIGTERMでの正常終了、強制終了後の再起動、フォルダとファイルのアクセス権を確認した。systemdでは、一時ユニットで起動、`ExecReload` による再起動、`--quit` 後に自動再起動しないことを確認した。darwin arm64とwindows amd64はZIPの作成までを確認した。
+
+macOSでの実行とlaunchdへの登録、`service/tque-server.service` の登録によるログイン時の自動起動、変更後のWindowsのトレイ、`build-release.ps1` の実行は未確認。
+
 ## 1.0.0の固定サーバー方式（2026-12-15）
 
 ブランチ `feature/server-client` で実装。設計は[固定サーバー方式の設計](server-client-design.md)、作業の段階と進捗は[実装計画](server-client-implementation-plan.md)を参照。Windowsのサーバー `tque-server` がSQLite（`modernc.org/sqlite`、cgoなし）でタスクを管理し、各OSのCLI・TUIがHTTP（同じPC）またはピン留めしたTLS（LAN）で接続する。分割ファイル形式の保存・`migrate-split`・ロック・ジャーナル復旧は削除し、旧データは `tque import` で読み込み専用に取り込む。

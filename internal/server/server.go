@@ -140,7 +140,8 @@ type Server struct {
 }
 
 // Start opens the database (reconciling server-state.json before any
-// migration, §10.3), takes the start-up backup and starts listening.
+// migration, §10.3), binds the addresses, takes the start-up backup and starts
+// serving.
 func Start(ctx context.Context, cfg Config) (s *Server, err error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -225,7 +226,6 @@ func Start(ctx context.Context, cfg Config) (s *Server, err error) {
 		return nil, err
 	}
 	s = &Server{cfg: cfg, store: st, core: core, stopBg: make(chan struct{})}
-	cfg.backupDone(s.Backup(ctx))
 	h := &Handler{Core: core, Version: cfg.Version, Token: tokenReader(cfg.StateDir)}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
@@ -241,6 +241,9 @@ func Start(ctx context.Context, cfg Config) (s *Server, err error) {
 		tln = limitListener{Listener: tln, access: cfg.Access, logf: cfg.logf}
 		listeners = append(listeners, tls.NewListener(tln, &tls.Config{Certificates: []tls.Certificate{id.Cert}, MinVersion: tls.VersionTLS12}))
 	}
+	// Back up only once the addresses are ours: a service manager retrying a
+	// start that fails on a used port must not push out older generations.
+	cfg.backupDone(s.Backup(ctx))
 	for _, l := range listeners {
 		hs := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 		s.servers = append(s.servers, hs)

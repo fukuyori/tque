@@ -96,15 +96,8 @@ func message(text string, flags uint32) int32 {
 	return r
 }
 
-// connection is the text for the clients' config.json (§8.4).
-func (t *tray) connection(token string, id serverdir.Identity) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "token: %s\nfingerprint: %s\n", token, id.Fingerprint)
-	if addrs := t.ctl.Snapshot().Addrs; len(addrs) > 0 {
-		fmt.Fprintf(&b, "待受: %s\n", strings.Join(addrs, ", "))
-	}
-	b.WriteString("\n各クライアントの ~/.tque/config.json の servers に写してください。Ctrl+C でこの画面の全文をコピーできます。")
-	return b.String()
+func (t *tray) connection(id serverdir.Identity) string {
+	return connectionText(id, t.ctl.Snapshot().Addrs) + "Ctrl+C でこの画面の全文をコピーできます。"
 }
 
 func (t *tray) showConnection() {
@@ -113,7 +106,7 @@ func (t *tray) showConnection() {
 		message("接続情報がありません。サーバーを一度開始してください。\n"+err.Error(), windows.MB_ICONERROR)
 		return
 	}
-	message(t.connection(id.Token, id), windows.MB_OK|windows.MB_ICONINFORMATION)
+	message(t.connection(id), windows.MB_OK|windows.MB_ICONINFORMATION)
 }
 
 func (t *tray) renew() {
@@ -137,7 +130,8 @@ func (t *tray) renew() {
 		return
 	}
 	t.log.Printf("token renewed")
-	message("トークンを再発行しました。\n\n"+t.connection(tok, id), windows.MB_OK|windows.MB_ICONINFORMATION)
+	id.Token = tok
+	message("トークンを再発行しました。\n\n"+t.connection(id), windows.MB_OK|windows.MB_ICONINFORMATION)
 }
 
 func (t *tray) run(what string, f func() error) {

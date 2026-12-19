@@ -1,8 +1,8 @@
-# 1.0.0 実機テスト手順
+# 1.1.0 実機テスト手順
 
 作成日: 2026-12-15
 
-対象は、`scripts/build-installer.ps1` で作るサーバーのインストーラー（`dist/tque-server-1.0.0-windows-amd64-setup.exe`）と、`scripts/build-release.ps1` で作るクライアント（`dist/tque-windows-amd64.exe`）である。各手順の「確認」に書いた結果にならなければ、その時点の `server.log` と画面の表示を記録する。
+対象は、`scripts/build-installer.ps1` で作るサーバーのインストーラー（`dist/tque-server-1.1.0-windows-amd64-setup.exe`）と、`scripts/build-release.ps1` で作るクライアント（`dist/tque-windows-amd64.exe`）である。各手順の「確認」に書いた結果にならなければ、その時点の `server.log` と画面の表示を記録する。
 
 ## 全体の流れ
 
@@ -24,15 +24,15 @@
 
 - サーバーPC（Windows 11）を1台使う。LANの確認（手順5〜9）には、別のクライアントPCをもう1台使う。
 - 0.9のtqueと同じPCで試す場合は、次の点に注意する。
-  - 1.0.0は `~/.tque/config.json` の `data_dir` を読み飛ばすので、手順1〜4は今の設定ファイルのままで試せる。
+  - 1.1.0は `~/.tque/config.json` の `data_dir` を読み飛ばすので、手順1〜4は今の設定ファイルのままで試せる。
   - 手順5以降で `listen_tls`・`allow`・`deny` を書き加えると、そのPCの0.9のtqueは設定の誤りとして起動しなくなる（0.9.2は `data_dir` 以外のキーを受け付けない）。手順10で元に戻す。
-  - 1.0.0のDBは `%LOCALAPPDATA%\tque\db\` にできる。0.9のデータ（Dropboxなど）は、手順6の取り込みでも変更しない。
+  - 1.1.0のDBは `%LOCALAPPDATA%\tque\db\` にできる。0.9のデータ（Dropboxなど）は、手順6の取り込みでも変更しない。
 - 0.9をインストーラーで導入しているPCでは、先に旧版をアンインストールする（README）。この確認をする場合は手順1の前に行い、`%LOCALAPPDATA%\Programs\tque\tque.exe` とPATHの項目が消えることを確かめる。
 - 手順の作業前に、`~/.tque/config.json` を別名でコピーしておく。
 
 ## 1. インストール
 
-1. `tque-server-1.0.0-windows-amd64-setup.exe` を実行する。
+1. `tque-server-1.1.0-windows-amd64-setup.exe` を実行する。
 2. 確認:
    - 管理者権限を求められない。
    - `%LOCALAPPDATA%\Programs\tque\` に `tque-server.exe`・文書・`third-party-licenses\` があり、`tque.exe` はない。
@@ -92,7 +92,7 @@
   }
   ```
 
-  アドレスとフォルダは、使うPCに合わせて読み替える。`db_dir` には、Dropboxなどの同期フォルダやファイル共有の場所を指定しない。0.9の設定ファイルに `data_dir` の行がある場合は、残したまま上のキーを加えてよい（1.0.0は `data_dir` を使わない）。
+  アドレスとフォルダは、使うPCに合わせて読み替える。`db_dir` には、Dropboxなどの同期フォルダやファイル共有の場所を指定しない。0.9の設定ファイルに `data_dir` の行がある場合は、残したまま上のキーを加えてよい（1.1.0は `data_dir` を使わない）。
 - `allow`・`deny` と同じPC（`127.0.0.1`）からの接続: `allow`・`deny` が効くのは `listen_tls`（他のPC向け）への接続だけで、`listen`（`127.0.0.1:8765`）への接続には効かない。サーバーPC上の `tque.exe` は、設定なしでは `listen` に接続するので、`allow` に `127.0.0.1` を書かなくても使える。サーバーPC上から `https://127.0.0.1:8766` のように `listen_tls` へ接続した場合は判定の対象になり、`allow` を書いているときは、`allow` に `127.0.0.1` がなければ拒否する（`allow` がなければ、`deny` に当てはまらない限り受け付ける）。
 - 書き方の規則: コメント・未知のキー・空の値は書けない。パスの `\` は `\\` と重ねるか `/` を使う。誤りがあると、サーバーはメッセージボックスに理由を出し、「停止済み（設定エラー）」の状態でトレイに常駐する。`tque-server.exe` の起動時も、トレイの「開始」「再起動」も同じである。理由は `server.log` にも出る。設定を直してトレイの「開始」を選ぶと開始する。同じファイルを読むサーバーPCの `tque.exe` も `ConfigError` になる。
 - 反映: サーバーが設定を読むのは開始するときだけである。書き換えたら、トレイの「再起動」を選ぶ。
@@ -126,7 +126,7 @@
 ```
 
 3. 確認:
-   - `tque version 1.0.0` と表示される。
+   - `tque version 1.1.0` と表示される。
    - 2件目は #2 になる（削除した番号を再利用しない）。
    - 設定ファイルに `server`・`servers` を書かなくても接続できる。
    - `.\tque.exe token show` は `unknown command "token"` になる。

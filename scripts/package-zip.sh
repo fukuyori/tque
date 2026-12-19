@@ -27,15 +27,22 @@ stage="$work/$name"
 mkdir -p -- "$stage"
 bash scripts/build-release.sh "$target_os" "$target_arch" "$work/build"
 suffix=''; [[ "$target_os" != windows ]] || suffix=.exe
-# ZIPs carry the client only; tque-server.exe ships in the Windows installer.
 cp -- "$work/build/tque-$target_os-$target_arch$suffix" "$stage/tque$suffix"
 chmod 755 "$stage/tque$suffix"
+# On Windows the server ships in the installer, not in the ZIP.
+if [[ "$target_os" != windows ]]; then
+    cp -- "$work/build/tque-server-$target_os-$target_arch" "$stage/tque-server"
+    chmod 755 "$stage/tque-server"
+    mkdir -p "$stage/service"
+    cp -- "service/$target_os/"* "$stage/service/"
+fi
 cp LICENSE README.md README.ja.md CHANGELOG.md "$stage/"
 mkdir -p "$stage/docs"
 cp docs/user-manual.md docs/user-manual.ja.md "$stage/docs/"
 # Pictures the manuals link to.
 cp -R docs/images "$stage/docs/"
 bash scripts/collect-licenses.sh "$stage/third-party-licenses" "$stage/tque$suffix" "$target_os" "$target_arch"
+[[ "$target_os" == windows ]] || bash scripts/collect-licenses.sh "$stage/third-party-licenses-server" "$stage/tque-server" "$target_os" "$target_arch"
 (cd "$work" && zip -q -r "$archive" "$name")
 (cd "$out" && if command -v sha256sum >/dev/null; then
     sha256sum "$name.zip" > "$name.zip.sha256"

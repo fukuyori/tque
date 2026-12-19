@@ -1,32 +1,20 @@
 //go:build windows
 
-// tque-server is the tque server for Windows. It stays in the notification
-// area and is started at logon from the HKCU Run key (§9).
 package main
 
 import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 	"unsafe"
 
 	"fyne.io/systray"
 	"golang.org/x/sys/windows"
 
-	"tque/internal/config"
-	"tque/internal/model"
 	"tque/internal/server"
 	"tque/internal/serverdir"
 )
-
-// version is set by the build scripts from VERSION:
-// -ldflags "-X main.version=<VERSION>". The client requires an exact match.
-var version string
-
-// quitWait is how long --quit waits for the server process to exit (R9).
-const quitWait = 35 * time.Second
 
 func userSID() (string, error) {
 	u, err := windows.GetCurrentProcessToken().GetTokenUser()
@@ -92,6 +80,7 @@ func runQuit(sid string) int {
 	return 1
 }
 
+// main runs the tray. The server is started at logon from the HKCU Run key (§9).
 func main() {
 	quit := flag.Bool("quit", false, "(installer) stop the running server and wait for it to exit")
 	flag.Parse()
@@ -119,8 +108,8 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	if strings.TrimSpace(version) == "" {
-		fatal(fmt.Errorf("built without a version; use scripts/build-release"))
+	if err := checkVersion(); err != nil {
+		fatal(err)
 	}
 	stateDir, err := serverdir.Dir()
 	if err != nil {
@@ -147,33 +136,6 @@ func main() {
 	}()
 	systray.Run(t.ready, func() {})
 	windows.ReleaseMutex(m)
-}
-
-func loadConfig(stateDir string, logf func(string, ...any)) (server.Config, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return server.Config{}, err
-	}
-	c, err := config.Load(home)
-	if err != nil {
-		return server.Config{}, err
-	}
-	// listen is checked here too, so that a wrong value is reported as a
-	// configuration error (the server stays stopped).
-	if err := server.ValidateListen(c.Listen); err != nil {
-		return server.Config{}, model.Err("ConfigError", "%s: %v", c.Path, err)
-	}
-	if err := server.ValidateListenTLS(c.ListenTLS); err != nil {
-		return server.Config{}, model.Err("ConfigError", "%s: %v", c.Path, err)
-	}
-	dbDir := c.DBDir
-	if dbDir == "" {
-		if dbDir, err = serverdir.DefaultDBDir(); err != nil {
-			return server.Config{}, err
-		}
-	}
-	return server.Config{DBDir: dbDir, StateDir: stateDir, Listen: c.Listen, ListenTLS: c.ListenTLS, Access: server.Access{Allow: c.Allow, Deny: c.Deny},
-		Version: strings.TrimSpace(version), Logf: logf}, nil
 }
 
 func fatal(err error) {

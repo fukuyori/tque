@@ -34,14 +34,14 @@ try {
     & go build -mod=readonly -trimpath -ldflags '-s -w' -o $output .
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
     Write-Output "Built tque $version ($OS/$Arch): $output"
-    if ($OS -eq 'windows') {
-        # The server runs on Windows only; it has no console window and gets
-        # its version from VERSION through -X (go:embed cannot reach it).
-        $serverOutput = Join-Path $OutputDirectory "tque-server-$OS-$Arch.exe"
-        & go build -mod=readonly -trimpath -ldflags "-s -w -H windowsgui -X main.version=$version" -o $serverOutput ./cmd/tque-server
-        if ($LASTEXITCODE -ne 0) { throw 'Server release build failed' }
-        Write-Output "Built tque-server $version ($OS/$Arch): $serverOutput"
-    }
+    # The server gets its version from VERSION through -X (go:embed cannot
+    # reach it). On Windows it has no console window.
+    $serverOutput = Join-Path $OutputDirectory "tque-server-$OS-$Arch$extension"
+    $serverFlags = "-s -w -X main.version=$version"
+    if ($OS -eq 'windows') { $serverFlags += ' -H windowsgui' }
+    & go build -mod=readonly -trimpath -ldflags $serverFlags -o $serverOutput ./cmd/tque-server
+    if ($LASTEXITCODE -ne 0) { throw 'Server release build failed' }
+    Write-Output "Built tque-server $version ($OS/$Arch): $serverOutput"
 } finally {
     $env:GOOS = $previousOS; $env:GOARCH = $previousArch; $env:CGO_ENABLED = $previousCGO
     Pop-Location

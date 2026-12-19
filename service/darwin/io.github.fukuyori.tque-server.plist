@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd agent. Copy to ~/Library/LaunchAgents/ and run:
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.fukuyori.tque-server.plist -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.fukuyori.tque-server</string>
+	<!-- launchd does not expand ~; the shell finds the home folder. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>exec "$HOME/.local/bin/tque-server"</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<!-- Restart after a failure, but not after a normal quit. -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>ExitTimeOut</key>
+	<integer>60</integer>
+</dict>
+</plist>

@@ -4,3 +4,5 @@
 *.md whitespace=-blank-at-eol
 # Preserve upstream license bytes and their recorded SHA256 values.
 third-party-licenses/** -text -whitespace
+# Unit and property list files are read on Unix only.
+service/** text eol=lf
