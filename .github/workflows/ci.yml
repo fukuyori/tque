@@ -57,6 +57,11 @@ jobs:
       - name: Race test (Unix)
         if: runner.os != 'Windows'
         run: go test -race ./...
+      - name: Build and test the Debian package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/package-deb.sh amd64 "$RUNNER_TEMP/deb"
+          bash scripts/test-deb.sh "$RUNNER_TEMP/deb/tque_$(cat VERSION)_amd64.deb"
       - name: Build and test the unsigned server package (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -86,13 +91,20 @@ jobs:
           bash scripts/package-zip.sh "$TARGET_OS" "$TARGET_ARCH" "$RUNNER_TEMP/packages"
           version=$(tr -d '\r\n' < VERSION)
           echo "name=tque-$version-$TARGET_OS-$TARGET_ARCH" >> "$GITHUB_OUTPUT"
-      - name: Upload ZIP
+      - name: Build Debian package
+        if: matrix.target == 'linux'
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: bash scripts/package-deb.sh "$TARGET_ARCH" "$RUNNER_TEMP/packages"
+      - name: Upload packages
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.package.outputs.name }}
           path: |
             ${{ runner.temp }}/packages/${{ steps.package.outputs.name }}.zip
             ${{ runner.temp }}/packages/${{ steps.package.outputs.name }}.zip.sha256
+            ${{ runner.temp }}/packages/*.deb
+            ${{ runner.temp }}/packages/*.deb.sha256
           if-no-files-found: error
           compression-level: 0
   release:

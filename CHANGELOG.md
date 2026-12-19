@@ -7,6 +7,7 @@
 ### 追加
 
 - サーバー `tque-server` がmacOSとLinuxでも動作する。トレイはなく、画面のない常駐プロセスとして動き、`--status`・`--restart`・`--backup`・`--show-connection`・`--renew-token`・`--quit` で操作する。
+- Debian・Ubuntu用のdebパッケージ（`tque_<版>_<CPU>.deb`、amd64・arm64）を追加。クライアント、サーバー、systemdのユーザーユニットを含む。
 - macOS用のサーバーのインストーラー（`tque-server-<版>-macos.pkg`）を追加。現在のユーザーに入れ、ログイン時の自動起動を登録する。作成用の `scripts/package-pkg.sh` は、Developer IDでの署名とAppleの公証に対応する。
 - 自動起動の登録用に、systemdのユーザーユニットとlaunchdのエージェントのファイルを `service/` に追加。
 - macOS・LinuxのZIPとtar.gzに、`tque-server`、`service/`、サーバーの依存ライセンス（`third-party-licenses-server/`）を追加。

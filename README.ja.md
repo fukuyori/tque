@@ -127,7 +127,7 @@ TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最�
 tque 1.1.0では、1台のPC（Windows・macOS・Linux）で動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
 
 - Windowsインストーラーはサーバー専用です。サーバーPCでだけ使い、`tque-server.exe` を導入します。サーバーはログオン時に起動し（インストール時に選択。既定はオン）、通知領域（タスクトレイ）に常駐します（開始・停止・再起動・今すぐバックアップ・接続情報を表示・トークンを再発行・終了）。
-- macOS・Linuxでは、`tque-server` はZIPに入っています。トレイのアイコンはなく、`service/` のファイルでsystemdまたはlaunchdに登録して起動し、`--status`・`--restart`・`--backup`・`--show-connection`・`--renew-token`・`--quit` で操作します。
+- macOS・Linuxでは、`tque-server` はZIPのほか、Debian・Ubuntu用のdebパッケージと、macOS用のサーバーのインストーラーに入っています。トレイのアイコンはなく、`service/` のファイルでsystemdまたはlaunchdに登録して起動し、`--status`・`--restart`・`--backup`・`--show-connection`・`--renew-token`・`--quit` で操作します。
 - 0.9以前をWindowsインストーラーで導入したPCでは、1.0.0以降を使う前に、Windowsの「設定 → アプリ → インストールされているアプリ」から旧版のtqueをアンインストールしてください。旧版のアンインストーラーが、旧版の `tque.exe` と、旧版が追加したPATHの項目を削除します。0.9以前のデータのフォルダは削除しないので、アンインストール後に `tque import` で取り込めます。
 - クライアント `tque` は、サーバーPCを含むすべてのPCで、ZIPの実行ファイルをコピーして使います。どのPCでも同じ機能です。サーバーPCのクライアントは設定不要です。
 - 他のPCから接続する場合は、サーバーPCで `listen_tls`（既定のポートは8766）を設定し、トレイの「接続情報を表示」（macOS・Linuxは `tque-server --show-connection`）で表示したトークンと証明書のフィンガープリントを、各クライアントの `~/.tque/config.json` の `servers` に写します。クライアントはフィンガープリントで証明書を照合し、他のPCへ平文HTTPでトークンを送りません。
@@ -160,7 +160,7 @@ GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** 
 
 `VERSION`の値と同じ名前のタグをpushします。例えば`1.1.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
 
-3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 1.1.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個と`.zip.sha256` 6個で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
+3 OSのテストと6対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 1.1.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 6個、debパッケージ2個（Linuxのamd64・arm64）と、それぞれの`.sha256`で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
 
 公開するのは**タグのpush時だけ**です。ブランチpush・pull request・手動実行ではArtifactsの作成までに留めます。公開ジョブだけに組込み`GITHUB_TOKEN`の`contents: write`を付与し、個人アクセストークンは不要です。再実行しても既存Releaseを上書きしません。アップロードが失敗した場合は、残ったRelease／下書きと添付内容を確認してから再試行してください。タグの作成・pushは利用者が明示的に行います。[GitHub CLIのRelease作成仕様](https://cli.github.com/manual/gh_release_create)を参照しています。
 
@@ -218,6 +218,8 @@ Windowsは`build-installer.ps1`でInno Setupを使用します。インストー
 40桁のSHA1拇印で選ぶ場合は、`CODESIGN_CERT`に拇印を設定し、`-CertificateSelector Thumbprint`を追加してください。既定の選択方法は`SubjectName`で、証明書ファイルやPFXには対応しません。`-SignToolPath`／`-TimestampUrl`で検出先やタイムスタンプサービスを変更できます。CurrentUserの証明書ストアを既定とし、LocalMachineは`-MachineCertificateStore`を明示します。設定、サーバーのフォルダ、DBはアンインストールで削除しません。`/n`と`/sha1`の指定方法は[MicrosoftのSignTool公式資料](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)を参照しています。
 
 macOS/Linuxは`bash scripts/package-release.sh OS ARCH`でtar.gzとSHA256を作成します。ライセンス類を同梱します。ZIPとtar.gzの実行ファイルには、Developer IDの署名と公証はありません。
+
+Debian・Ubuntuでは、`bash scripts/package-deb.sh [amd64|arm64] [出力先]`で`tque_<版>_<CPU>.deb`を作成します。クライアント、サーバー、systemdのユーザーユニットを含みます。CIでインストールと削除を確認し、Releaseにも含めます。
 
 macOSでは、`scripts/package-pkg.sh`でサーバーのインストーラー`dist/tque-server-<版>-macos.pkg`（AppleシリコンとIntelの両対応）を作成します。Developer IDで署名し、Appleに提出して公証を受け、その結果をpkgに付けます。含めるのは`tque-server`だけで、現在のユーザーにインストールします。公証の認証情報は、最初に1回キーチェーンへ保存します。
 

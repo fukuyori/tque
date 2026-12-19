@@ -434,6 +434,21 @@ Stopping waits up to 30 seconds. If work is still running, the state becomes 失
 
 On macOS and Linux the server has no tray icon. It runs in the background and is controlled with the options of `tque-server`.
 
+#### Debian and Ubuntu: the deb package
+
+```sh
+sudo apt install ./tque_<version>_amd64.deb
+systemctl --user enable --now tque-server
+```
+
+Use the `arm64` file on ARM64. The package installs both `tque` and `tque-server` in `/usr/bin`. It does not start the server; the second command starts it for you, now and whenever you sign in. Skip it on a PC that only uses the client. To run the server from boot and after signing out, run `loginctl enable-linger` once.
+
+- To update, install the new package the same way, then run `systemctl --user daemon-reload` and `systemctl --user restart tque-server`. Until then the old server keeps running and refuses the new client (`VersionMismatch`).
+- To remove it, run `systemctl --user disable --now tque-server`, then `sudo apt remove tque`. The database and configuration are kept.
+- If you installed from the ZIP before, first stop that server with `systemctl --user disable --now tque-server`, and delete `~/.config/systemd/user/tque-server.service` and the executables in `~/.local/bin`. They would be used instead of the package.
+
+Run the commands shown later without the `~/.local/bin/` path.
+
 #### macOS: the installer
 
 Open `tque-server-<version>-macos.pkg` (Apple silicon and Intel, macOS 13 or later) and follow the steps. It installs for the current user only and needs no administrator rights. The server starts at once and at every login, and is restarted after a failure.

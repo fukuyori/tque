@@ -9,20 +9,27 @@ version=$(tr -d '\r\n' < "$repo/VERSION")
 }
 asset_dir=$(cd -- "$asset_dir" && pwd)
 assets=()
-for target_os in windows darwin linux; do
-    for target_arch in amd64 arm64; do
-        name="tque-$version-$target_os-$target_arch.zip"
-        [[ -s "$asset_dir/$name" && -s "$asset_dir/$name.sha256" ]] || {
-            echo "Missing or empty release asset: $name or its checksum" >&2; exit 1;
-        }
-        # Check the expected filename as well as the digest; a checksum naming
-        # another file must not substitute for validation of this archive.
-        actual=$(cd "$asset_dir" && sha256sum "$name")
-        recorded=$(cat "$asset_dir/$name.sha256")
-        [[ "$actual" == "$recorded" ]] || { echo "Checksum mismatch: $name" >&2; exit 1; }
-        unzip -tq "$asset_dir/$name"
-        assets+=("$asset_dir/$name" "$asset_dir/$name.sha256")
+names=()
+for target_arch in amd64 arm64; do
+    for target_os in windows darwin linux; do
+        names+=("tque-$version-$target_os-$target_arch.zip")
     done
+    names+=("tque_${version}_$target_arch.deb")
+done
+for name in "${names[@]}"; do
+    [[ -s "$asset_dir/$name" && -s "$asset_dir/$name.sha256" ]] || {
+        echo "Missing or empty release asset: $name or its checksum" >&2; exit 1;
+    }
+    # Check the expected filename as well as the digest; a checksum naming
+    # another file must not substitute for validation of this archive.
+    actual=$(cd "$asset_dir" && sha256sum "$name")
+    recorded=$(cat "$asset_dir/$name.sha256")
+    [[ "$actual" == "$recorded" ]] || { echo "Checksum mismatch: $name" >&2; exit 1; }
+    case "$name" in
+        *.zip) unzip -tq "$asset_dir/$name" ;;
+        *.deb) dpkg-deb --info "$asset_dir/$name" >/dev/null ;;
+    esac
+    assets+=("$asset_dir/$name" "$asset_dir/$name.sha256")
 done
 : "${GH_REPO:?GitHub repository must be supplied in GH_REPO}"
 # gh refuses an existing release. Do not replace published assets on reruns.

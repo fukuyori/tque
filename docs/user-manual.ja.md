@@ -435,6 +435,21 @@ tque ls --all --blocked
 
 macOS・Linuxのサーバーにはトレイのアイコンがありません。バックグラウンドで動き、`tque-server`のオプションで操作します。
 
+#### Debian・Ubuntu: debパッケージを使う
+
+```sh
+sudo apt install ./tque_<バージョン>_amd64.deb
+systemctl --user enable --now tque-server
+```
+
+ARM64では`arm64`のファイルを使います。`tque`と`tque-server`の両方が`/usr/bin`に入ります。パッケージを入れただけではサーバーは起動しません。2行目を実行すると、すぐに起動し、以後はサインイン時に起動します。クライアントだけを使うPCでは、2行目は不要です。PCの起動時から動かし、サインアウト後も動かし続けるには、`loginctl enable-linger`を1回実行します。
+
+- 更新するには、新しいパッケージを同じように入れてから、`systemctl --user daemon-reload`と`systemctl --user restart tque-server`を実行します。それまでは古いサーバーが動き続け、新しいクライアントを拒否します（`VersionMismatch`）。
+- 削除するには、`systemctl --user disable --now tque-server`を実行してから、`sudo apt remove tque`を実行します。DBと設定は残ります。
+- 以前にZIPから入れた場合は、先に`systemctl --user disable --now tque-server`で止め、`~/.config/systemd/user/tque-server.service`と`~/.local/bin`の実行ファイルを削除します。残っていると、パッケージのものより優先されます。
+
+以降に出てくるコマンドは、`~/.local/bin/`を付けずに実行します。
+
 #### macOS: インストーラーを使う
 
 `tque-server-<バージョン>-macos.pkg`（AppleシリコンとIntelの両対応、macOS 13以降）を開き、画面に従います。現在のユーザーにだけインストールし、管理者権限は使いません。サーバーはすぐに起動し、以後はログイン時に起動します。異常終了したときは自動で起動し直します。
