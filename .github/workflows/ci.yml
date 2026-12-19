@@ -59,9 +59,10 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/build-release.ps1 -Arch amd64
-          $built = (Get-FileHash dist/tque.exe).Hash
+          $built = (Get-FileHash .work/build/tque.exe).Hash
           ./scripts/package-zip.ps1 -Arch amd64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'zip')
-          if (-not (Test-Path -LiteralPath dist/tque-server.exe)) { throw 'missing dist/tque-server.exe' }
+          if (-not (Test-Path -LiteralPath .work/build/tque-server.exe)) { throw 'missing tque-server.exe' }
+          if (Test-Path -Path dist/*.exe) { throw 'dist must hold packages only' }
           Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'zip/*.zip') -DestinationPath (Join-Path $env:RUNNER_TEMP 'unzipped')
           $exe = Get-ChildItem -Path (Join-Path $env:RUNNER_TEMP 'unzipped') -Recurse -Filter tque.exe
           if ((Get-FileHash $exe.FullName).Hash -ne $built) { throw 'the ZIP does not hold the built tque.exe' }

@@ -26,7 +26,7 @@ CLIからタスクを追加し、ツリー形式で一覧を表示する例で�
 # Windows / PowerShell
 go test ./...
 go vet ./...
-./scripts/build-release.ps1 -OutputDirectory ./.work/build
+./scripts/build-release.ps1
 ./.work/build/tque.exe
 ```
 
@@ -181,7 +181,7 @@ Windows用のクライアントZIPは、PowerShellの`scripts/package-zip.ps1`�
 ./scripts/package-zip.ps1 -Arch amd64 -Sign
 ```
 
-ローカル用の既存ビルドスクリプトの既定出力先は引き続き`dist`です。上記のビルド例とCIでは出力先を明示しています。ビルド・収集スクリプトに明示した相対出力先は、呼び出し時の作業ディレクトリを基準にします。ZIPの照合にはLinuxで`sha256sum -c NAME.zip.sha256`、macOSで`shasum -a 256 -c NAME.zip.sha256`を使えます。
+既定の出力先は、実行ファイルが`.work/build`、配布物が`dist`です。CIでは出力先を明示しています。ビルド・収集スクリプトに明示した相対出力先は、呼び出し時の作業ディレクトリを基準にします。ZIPの照合にはLinuxで`sha256sum -c NAME.zip.sha256`、macOSで`shasum -a 256 -c NAME.zip.sha256`を使えます。
 
 ## 補完
 
@@ -203,7 +203,7 @@ tque completion fish | source
 
 ## 配布用スクリプト
 
-`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。`build-release.ps1`は、`tque`と`tque-server`（Windowsでは`tque.exe`と`tque-server.exe`）を既定で`dist`に作り、前のものは上書きします。署名はしません。`build-installer.ps1`と`package-zip.ps1`より先に実行してください。この2つは再度ビルドせず、`dist`の実行ファイルをパッケージにします。`-Sign`を付けると、パッケージに入れるコピーに署名します。実行ファイルがない、CPUが違う、`VERSION`より古い場合は中止します。ソースを変更したときや`git pull`の後は、もう一度実行してください。bash版のファイル名は`tque-OS-ARCH`と`tque-server-OS-ARCH`です。クロスビルド成功は対象OSでの実行確認を意味しません。
+`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。`build-release.ps1`は、`tque`と`tque-server`（Windowsでは`tque.exe`と`tque-server.exe`）を既定で`.work/build`に作り、前のものは上書きします。署名はしません。`build-installer.ps1`と`package-zip.ps1`より先に実行してください。この2つは再度ビルドせず、`.work/build`の実行ファイルをパッケージにします。`-Sign`を付けると、パッケージに入れるコピーに署名します。実行ファイルがない、CPUが違う、`VERSION`より古い場合は中止します。ソースを変更したときや`git pull`の後は、もう一度実行してください。bash版のファイル名は`tque-OS-ARCH`と`tque-server-OS-ARCH`です。クロスビルド成功は対象OSでの実行確認を意味しません。
 
 配布物には`Copyright (c) 2026 fukuyori`を記載した本体の[LICENSE](LICENSE)を同梱します。パッケージ作成スクリプトはLICENSEの欠落や未確定のプレースホルダーを検査します。
 

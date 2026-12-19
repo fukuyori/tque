@@ -5,7 +5,7 @@ caller_dir=$PWD
 cd "$repo"
 target_os=${1:-$(go env GOOS)}
 target_arch=${2:-$(go env GOARCH)}
-out=${3:-"$repo/dist"}
+out=${3:-"$repo/.work/build"}
 [[ "$out" = /* ]] || out="$caller_dir/$out"
 case "$target_os" in windows|darwin|linux) ;; *) echo 'Unsupported OS' >&2; exit 2;; esac
 case "$target_arch" in amd64|arm64) ;; *) echo 'Unsupported architecture' >&2; exit 2;; esac

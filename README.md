@@ -26,7 +26,7 @@ Adding tasks and listing the task tree from the CLI.
 # Windows / PowerShell
 go test ./...
 go vet ./...
-./scripts/build-release.ps1 -OutputDirectory ./.work/build
+./scripts/build-release.ps1
 ./.work/build/tque.exe
 ```
 
@@ -206,7 +206,7 @@ tque completion fish | source
 
 ## Other distribution scripts
 
-`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. It builds `tque` and `tque-server` (`tque.exe` and `tque-server.exe` on Windows) into `dist` by default, replacing earlier ones, and does not sign them. Run it before `build-installer.ps1` and `package-zip.ps1`: they package the executables in `dist` without building again, and with `-Sign` they sign the copies they package. They stop if the executable is missing, is for another CPU, or is older than `VERSION`. Run it again after changing or pulling the source. The Bash equivalent accepts OS, architecture, and output directory as positional arguments and names the files `tque-OS-ARCH` and `tque-server-OS-ARCH`. Existing local build defaults still use `dist`; CI specifies a temporary output directory explicitly.
+`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. It builds `tque` and `tque-server` (`tque.exe` and `tque-server.exe` on Windows) into `.work/build` by default, replacing earlier ones, and does not sign them. Run it before `build-installer.ps1` and `package-zip.ps1`: they package the executables in `.work/build` without building again, and with `-Sign` they sign the copies they package. They stop if the executable is missing, is for another CPU, or is older than `VERSION`. Run it again after changing or pulling the source. The Bash equivalent accepts OS, architecture, and output directory as positional arguments and names the files `tque-OS-ARCH` and `tque-server-OS-ARCH`. Executables go to `.work/build` by default and packages to `dist`; CI specifies a temporary output directory explicitly.
 
 Distribution includes the project's [LICENSE](LICENSE), with `Copyright (c) 2026 fukuyori`. Packaging scripts reject missing or unresolved licensing information.
 

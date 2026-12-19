@@ -13,7 +13,7 @@ param(
 # Builds the Windows client ZIP: tque-<version>-windows-<arch>.zip and its
 # .sha256, with the same contents as scripts/package-zip.sh. The ZIP carries
 # the client only; tque-server.exe ships in the Windows installer.
-# Run build-release.ps1 first: this packages dist/tque.exe as it is.
+# Run build-release.ps1 first: this packages .work/build/tque.exe as it is.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repo 'dist' }
@@ -22,7 +22,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $repo 'LICENSE'))) { throw 'Finalize
 if ((Get-Content -LiteralPath (Join-Path $repo 'LICENSE') -Raw).Contains('{{COPYRIGHT_HOLDER}}')) { throw 'LICENSE still contains an unresolved copyright holder.' }
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must be major.minor.patch' }
-$binary = Join-Path $repo 'dist/tque.exe'
+$binary = Join-Path $repo '.work/build/tque.exe'
 if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Run ./scripts/build-release.ps1 -Arch $Arch first: $binary does not exist." }
 # The package is named after VERSION, so an executable built before VERSION
 # changed must not go into it. collect-licenses.ps1 checks the OS and the CPU.
@@ -45,7 +45,7 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 try {
     Copy-Item -LiteralPath $binary -Destination $stage
     if ($Sign) {
-        # Sign the copy; dist/tque.exe stays unsigned.
+        # Sign the copy; .work/build/tque.exe stays unsigned.
         $oldTool,$oldURL,$oldStore,$oldSelector = $env:TQUE_SIGNTOOL_PATH,$env:TQUE_SIGN_TIMESTAMP_URL,$env:TQUE_SIGN_MACHINE_STORE,$env:TQUE_SIGN_CERT_SELECTOR
         try {
             $env:TQUE_SIGNTOOL_PATH = (Resolve-Path -LiteralPath $SignToolPath).Path

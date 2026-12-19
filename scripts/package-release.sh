@@ -9,11 +9,11 @@ case "$target_os" in darwin|linux) ;; *) echo 'Use build-installer.ps1 for Windo
 if grep -Fq '{{COPYRIGHT_HOLDER}}' LICENSE; then echo 'LICENSE still contains an unresolved copyright holder.' >&2; exit 1; fi
 bash scripts/build-release.sh "$target_os" "$target_arch"
 version=$(tr -d '\r\n' < VERSION)
-mkdir -p dist
-stage=$(mktemp -d "$repo/dist/package.XXXXXXXX")
+mkdir -p dist .work
+stage=$(mktemp -d "$repo/.work/package.XXXXXXXX")
 # Keep staging on failure for inspection; never remove a computed directory recursively.
-cp "dist/tque-$target_os-$target_arch" "$stage/tque"
-cp "dist/tque-server-$target_os-$target_arch" "$stage/tque-server"
+cp ".work/build/tque-$target_os-$target_arch" "$stage/tque"
+cp ".work/build/tque-server-$target_os-$target_arch" "$stage/tque-server"
 chmod 755 "$stage/tque" "$stage/tque-server"
 mkdir -p "$stage/service"
 cp "service/$target_os/"* "$stage/service/"

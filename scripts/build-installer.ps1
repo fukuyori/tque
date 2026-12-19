@@ -18,14 +18,14 @@ if ($Sign) {
     if ($TimestampUrl -notmatch '^https?://') { throw '-TimestampUrl is required with -Sign' }
     $SignToolPath = Resolve-TqueSignTool -Path $SignToolPath
 }
-$binary = Join-Path $repo 'dist/tque-server.exe'
+$binary = Join-Path $repo '.work/build/tque-server.exe'
 if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Run ./scripts/build-release.ps1 -Arch $Arch first: $binary does not exist." }
 # The package is named after VERSION, so an executable built before VERSION
 # changed must not go into it. collect-licenses.ps1 checks the OS and the CPU.
 if ((Get-Item -LiteralPath $binary).LastWriteTimeUtc -lt (Get-Item -LiteralPath (Join-Path $repo 'VERSION')).LastWriteTimeUtc) {
     throw "Run ./scripts/build-release.ps1 -Arch $Arch again: $binary is older than VERSION."
 }
-$work = Join-Path $repo ('dist/installer-' + [guid]::NewGuid().ToString('N'))
+$work = Join-Path $repo ('.work/installer-' + [guid]::NewGuid().ToString('N'))
 $stage = Join-Path $work 'stage'
 New-Item -ItemType Directory -Path $stage | Out-Null
 # The working folder is removed at the end, also when a step fails.
@@ -41,6 +41,7 @@ foreach ($file in @('user-manual.md','user-manual.ja.md')) { Copy-Item -LiteralP
 Copy-Item -LiteralPath (Join-Path $repo 'docs/images') -Destination $docsStage -Recurse
 & (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses') -BinaryPath (Join-Path $stage 'tque-server.exe') -OS windows -Arch $Arch
 $output = Join-Path $repo 'dist'
+New-Item -ItemType Directory -Force -Path $output | Out-Null
 $arguments = @('/Qp',"/DAppVersion=$version","/DTargetArch=$Arch","/DStageDir=$stage","/DOutputPath=$output")
 $oldTool,$oldURL,$oldStore = $env:TQUE_SIGNTOOL_PATH,$env:TQUE_SIGN_TIMESTAMP_URL,$env:TQUE_SIGN_MACHINE_STORE
 $oldSelector = $env:TQUE_SIGN_CERT_SELECTOR
@@ -51,7 +52,7 @@ try {
         $env:TQUE_SIGN_MACHINE_STORE = if ($MachineCertificateStore) { '1' } else { '0' }
         $env:TQUE_SIGN_CERT_SELECTOR = $CertificateSelector
         $helper = Join-Path $PSScriptRoot 'sign-file.ps1'
-        # Sign the copy; dist/tque-server.exe stays unsigned.
+        # Sign the copy; .work/build/tque-server.exe stays unsigned.
         & $helper -Path (Join-Path $stage 'tque-server.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Executable signing failed: tque-server.exe' }
         $shellPath = (Get-Command powershell.exe).Source

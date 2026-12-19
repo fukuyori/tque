@@ -1,6 +1,7 @@
-# Builds tque and tque-server (.exe on Windows) into dist, replacing earlier
-# ones. They are not signed: build-installer.ps1 and package-zip.ps1 package
-# these files without building again, and sign their own copies with -Sign.
+# Builds tque and tque-server (.exe on Windows) into .work/build, replacing
+# earlier ones; dist holds packages only. They are not signed:
+# build-installer.ps1 and package-zip.ps1 package these files without building
+# again, and sign their own copies with -Sign.
 [CmdletBinding()]
 param(
     [ValidateSet('windows','darwin','linux')][string]$OS = 'windows',
@@ -9,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repo 'dist' }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repo '.work/build' }
 $OutputDirectory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must be major.minor.patch' }

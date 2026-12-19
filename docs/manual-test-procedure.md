@@ -2,7 +2,7 @@
 
 作成日: 2026-12-15
 
-対象は、`scripts/build-installer.ps1` で作るサーバーのインストーラー（`dist/tque-server-1.1.0-windows-amd64-setup.exe`）と、`scripts/build-release.ps1` で作るクライアント（`dist/tque.exe`）である。各手順の「確認」に書いた結果にならなければ、その時点の `server.log` と画面の表示を記録する。
+対象は、`scripts/build-installer.ps1` で作るサーバーのインストーラー（`dist/tque-server-1.1.0-windows-amd64-setup.exe`）と、`scripts/build-release.ps1` で作るクライアント（`.work/build/tque.exe`）である。各手順の「確認」に書いた結果にならなければ、その時点の `server.log` と画面の表示を記録する。
 
 ## 全体の流れ
 
