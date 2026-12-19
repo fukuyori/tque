@@ -434,6 +434,19 @@ Stopping waits up to 30 seconds. If work is still running, the state becomes 失
 
 On macOS and Linux the server has no tray icon. It runs in the background and is controlled with the options of `tque-server`.
 
+#### macOS: the installer
+
+Open `tque-server-<version>-macos.pkg` (Apple silicon and Intel, macOS 13 or later) and follow the steps. It installs for the current user only and needs no administrator rights. The server starts at once and at every login, and is restarted after a failure.
+
+- The server is installed in `~/.local/lib/tque-server`, with a link at `~/.local/bin/tque-server`. PATH is not changed.
+- The installer does not contain the client `tque`. Use the one from the ZIP of the same version.
+- To update, open the new installer. It stops the server, replaces it, and starts it again. If the server does not stop, the installation is cancelled.
+- To remove the server, run `~/.local/lib/tque-server/uninstall.sh`. The database and configuration are kept.
+
+Check the server with `~/.local/bin/tque-server --status`. If it did not start, the reason is in `server.log` (see [Local connection and folders](#local-connection-and-folders)).
+
+#### From the ZIP
+
 1. Extract the ZIP and, in the extracted folder, install both executables into `~/.local/bin`.
 
    ```sh
@@ -477,9 +490,9 @@ Without registration, running `tque-server` with no options starts the server in
 
 After `--quit`, start the server again with `systemctl --user restart tque-server` on Linux, or `launchctl kickstart gui/$(id -u)/io.github.fukuyori.tque-server` on macOS. Otherwise it starts at the next sign-in.
 
-To update, install the new executables as in step 1, then restart the process with `systemctl --user restart tque-server` or `launchctl kickstart -k gui/$(id -u)/io.github.fukuyori.tque-server`. `--restart` keeps the old executable running.
+To update a server installed from the ZIP, install the new executables as in step 1, then restart the process with `systemctl --user restart tque-server` or `launchctl kickstart -k gui/$(id -u)/io.github.fukuyori.tque-server`. `--restart` keeps the old executable running.
 
-To remove the server, run `systemctl --user disable --now tque-server` or `launchctl bootout gui/$(id -u)/io.github.fukuyori.tque-server`, then delete the registered file and the executables. The database is not deleted.
+To remove a server installed from the ZIP, run `systemctl --user disable --now tque-server` or `launchctl bootout gui/$(id -u)/io.github.fukuyori.tque-server`, then delete the registered file and the executables. The database is not deleted.
 
 ### Local connection and folders
 

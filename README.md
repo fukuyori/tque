@@ -219,7 +219,16 @@ On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer is for 
 
 To select by a 40-digit SHA1 thumbprint instead, set `CODESIGN_CERT` to that thumbprint and add `-CertificateSelector Thumbprint`. The default selector is `SubjectName`; certificate files/PFX are not supported. Override SDK discovery or the timestamp service with `-SignToolPath` / `-TimestampUrl`. The default certificate store is CurrentUser; use `-MachineCertificateStore` for LocalMachine. Configuration, the server folder, and the database are retained on uninstall. See [Microsoft's SignTool options](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) for `/n` and `/sha1` selection.
 
-For macOS/Linux tar.gz packaging, use `bash scripts/package-release.sh OS ARCH`. It includes licenses and creates a SHA256 checksum. macOS signing and notarization require separate work.
+For macOS/Linux tar.gz packaging, use `bash scripts/package-release.sh OS ARCH`. It includes licenses and creates a SHA256 checksum. The executables in the ZIP and tar.gz are not signed with Developer ID or notarized.
+
+On macOS, `scripts/package-pkg.sh` builds the server installer `dist/tque-server-<version>-macos.pkg` for Apple silicon and Intel, signs it with Developer ID, submits it to Apple for notarization, and staples the ticket. It contains only `tque-server` and installs for the current user. Store the notarization credentials in the keychain once:
+
+```sh
+xcrun notarytool store-credentials notarytool --apple-id APPLE-ID --team-id TEAM-ID
+bash scripts/package-pkg.sh
+```
+
+It needs a "Developer ID Application" and a "Developer ID Installer" certificate. If the keychain holds several, choose with `TQUE_APP_SIGN_IDENTITY` and `TQUE_INSTALLER_SIGN_IDENTITY`. `TQUE_NOTARY_PROFILE` names another notarytool profile. `--skip-notarize` only signs, and `--unsigned` builds a package for testing. CI builds the unsigned package and tests installing, updating, and removing it; releases do not include the package.
 
 The macOS and Linux packages hold the license files of the client in `third-party-licenses/` and those of the server in `third-party-licenses-server/`.
 

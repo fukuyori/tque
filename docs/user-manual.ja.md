@@ -435,6 +435,19 @@ tque ls --all --blocked
 
 macOS・Linuxのサーバーにはトレイのアイコンがありません。バックグラウンドで動き、`tque-server`のオプションで操作します。
 
+#### macOS: インストーラーを使う
+
+`tque-server-<バージョン>-macos.pkg`（AppleシリコンとIntelの両対応、macOS 13以降）を開き、画面に従います。現在のユーザーにだけインストールし、管理者権限は使いません。サーバーはすぐに起動し、以後はログイン時に起動します。異常終了したときは自動で起動し直します。
+
+- サーバーは`~/.local/lib/tque-server`に入り、`~/.local/bin/tque-server`にリンクを作ります。PATHは変更しません。
+- クライアントの`tque`は含みません。同じバージョンのZIPのものを使います。
+- 更新するには、新しいインストーラーを開きます。サーバーを止め、置き換えてから起動し直します。サーバーが止まらない場合はインストールを中止します。
+- 削除するには、`~/.local/lib/tque-server/uninstall.sh`を実行します。DBと設定は残ります。
+
+`~/.local/bin/tque-server --status`で状態を確認します。起動していない場合の理由は`server.log`にあります（[同じPCからの接続と保存場所](#同じpcからの接続と保存場所)）。
+
+#### ZIPから入れる
+
 1. ZIPを展開し、展開したフォルダで、2つの実行ファイルを`~/.local/bin`に入れます。
 
    ```sh
@@ -478,9 +491,9 @@ macOS・Linuxのサーバーにはトレイのアイコンがありません。�
 
 `--quit`の後にもう一度起動するには、Linuxでは`systemctl --user restart tque-server`、macOSでは`launchctl kickstart gui/$(id -u)/io.github.fukuyori.tque-server`を実行します。実行しない場合は、次のサインイン時に起動します。
 
-更新するには、手順1と同じように新しい実行ファイルを入れてから、`systemctl --user restart tque-server`または`launchctl kickstart -k gui/$(id -u)/io.github.fukuyori.tque-server`でプロセスを起動し直します。`--restart`では古い実行ファイルのまま動き続けます。
+ZIPから入れたサーバーを更新するには、手順1と同じように新しい実行ファイルを入れてから、`systemctl --user restart tque-server`または`launchctl kickstart -k gui/$(id -u)/io.github.fukuyori.tque-server`でプロセスを起動し直します。`--restart`では古い実行ファイルのまま動き続けます。
 
-サーバーを削除するには、`systemctl --user disable --now tque-server`または`launchctl bootout gui/$(id -u)/io.github.fukuyori.tque-server`を実行してから、登録したファイルと実行ファイルを削除します。DBは削除されません。
+ZIPから入れたサーバーを削除するには、`systemctl --user disable --now tque-server`または`launchctl bootout gui/$(id -u)/io.github.fukuyori.tque-server`を実行してから、登録したファイルと実行ファイルを削除します。DBは削除されません。
 
 ### 同じPCからの接続と保存場所
 

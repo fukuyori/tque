@@ -6,3 +6,4 @@
 third-party-licenses/** -text -whitespace
 # Unit and property list files are read on Unix only.
 service/** text eol=lf
+installer/macos/** text eol=lf

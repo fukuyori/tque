@@ -462,6 +462,9 @@ API用の型とエラー形式（決定）:
 
 - トレイは作らず、画面のない常駐プロセスとする。`fyne.io/systray` はmacOSでcgoを必要とし、`CGO_ENABLED=0` のクロスビルドと両立しないこと、Linuxのサーバーには画面がない場合があることによる。
 - 自動起動はOSの仕組みに任せる。systemdのユーザーユニットとlaunchdのエージェントのファイルを `service/` に置き、macOS・LinuxのZIPに `tque-server` と一緒に含める。登録は利用者が行う。
+- macOSには、サーバーだけを含むpkgも用意する（`scripts/package-pkg.sh`。Developer IDで署名し、Appleの公証を受ける）。サーバーはユーザーごとに動くため、Windowsと同じく現在のユーザーのホームにだけ入れ、管理者権限を求めない。
+  - 実体は `~/.local/lib/tque-server/` に置く。`~/.local/bin` のリンクとlaunchdの登録ファイルは、既存のフォルダのアクセス権を変えないよう、pkgの中身に含めず `postinstall` で作る。
+  - `preinstall` は `--quit` でサーバーを終了し、終了できなければインストールを中止する。pkgには削除の仕組みがないため `uninstall.sh` を同梱する。
 - 操作は `tque-server` のオプション（`--status`・`--restart`・`--backup`・`--show-connection`・`--renew-token`・`--quit`）で行う。§8.4と同じく、クライアントの `tque` とAPIには置かない。「DBを閉じたまま常駐する」状態への操作は作らず、停止は `--quit`（プロセスの終了）とする。
 - 保存場所は、macOSが `~/Library/Application Support/tque/`、Linuxが `~/.local/share/tque/` の下の `server` と `db` とする。キャッシュ用のフォルダは消されることがあるため使わない。`XDG_DATA_HOME` は、シェルとサービスで値が異なるとサーバーとクライアントの参照先がずれるため使わない。
 - 多重起動は、サーバーのフォルダの `server.lock` の `flock` で防ぐ。異常終了してもカーネルが解放する。`--quit` はこのロックの解放を最大35秒待つ。終了コードの意味は§9.2と同じ。

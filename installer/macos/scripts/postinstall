@@ -1,0 +1,23 @@
+#!/bin/bash
+# Links the command, registers the launchd agent and starts the server.
+# These files are not in the payload, because a payload would also set the
+# permissions of the existing ~/Library and ~/.local/bin.
+label=io.github.fukuyori.tque-server
+lib=$2
+home=${2%/.local/lib/tque-server}
+agent="$home/Library/LaunchAgents/$label.plist"
+
+set -e
+mkdir -p "$home/.local/bin" "$home/Library/LaunchAgents"
+ln -sfn ../lib/tque-server/tque-server "$home/.local/bin/tque-server"
+install -m 644 "$lib/$label.plist" "$agent"
+set +e
+
+# An agent that was just removed can take a moment to disappear.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    launchctl bootstrap "gui/$(id -u)" "$agent" && exit 0
+    sleep 1
+done
+# Not a failed installation: the agent is loaded at the next login.
+echo "Could not start the tque server now. It starts at the next login." >&2
+exit 0

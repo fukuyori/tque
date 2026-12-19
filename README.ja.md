@@ -217,7 +217,16 @@ Windowsは`build-installer.ps1`でInno Setupを使用します。インストー
 
 40桁のSHA1拇印で選ぶ場合は、`CODESIGN_CERT`に拇印を設定し、`-CertificateSelector Thumbprint`を追加してください。既定の選択方法は`SubjectName`で、証明書ファイルやPFXには対応しません。`-SignToolPath`／`-TimestampUrl`で検出先やタイムスタンプサービスを変更できます。CurrentUserの証明書ストアを既定とし、LocalMachineは`-MachineCertificateStore`を明示します。設定、サーバーのフォルダ、DBはアンインストールで削除しません。`/n`と`/sha1`の指定方法は[MicrosoftのSignTool公式資料](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)を参照しています。
 
-macOS/Linuxは`bash scripts/package-release.sh OS ARCH`でtar.gzとSHA256を作成します。ライセンス類を同梱します。macOSの署名・公証は別途対応が必要です。
+macOS/Linuxは`bash scripts/package-release.sh OS ARCH`でtar.gzとSHA256を作成します。ライセンス類を同梱します。ZIPとtar.gzの実行ファイルには、Developer IDの署名と公証はありません。
+
+macOSでは、`scripts/package-pkg.sh`でサーバーのインストーラー`dist/tque-server-<版>-macos.pkg`（AppleシリコンとIntelの両対応）を作成します。Developer IDで署名し、Appleに提出して公証を受け、その結果をpkgに付けます。含めるのは`tque-server`だけで、現在のユーザーにインストールします。公証の認証情報は、最初に1回キーチェーンへ保存します。
+
+```sh
+xcrun notarytool store-credentials notarytool --apple-id APPLE-ID --team-id TEAM-ID
+bash scripts/package-pkg.sh
+```
+
+「Developer ID Application」と「Developer ID Installer」の証明書が必要です。キーチェーンに複数ある場合は、`TQUE_APP_SIGN_IDENTITY`と`TQUE_INSTALLER_SIGN_IDENTITY`で選びます。別の公証プロファイルは`TQUE_NOTARY_PROFILE`で指定します。`--skip-notarize`は署名だけを行い、`--unsigned`はテスト用のpkgを作ります。CIは署名なしのpkgを作成し、インストール・更新・削除を確認します。Releaseにpkgは含めません。
 
 macOS/Linuxで、展開した実行ファイルを利用者のフォルダへコピーする例:
 

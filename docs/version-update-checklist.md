@@ -11,6 +11,7 @@
 - `scripts/build-release.ps1` / `.sh`、`scripts/build-installer.ps1`、`installer/tque.iss`: 版番号を手動埋込みせずVERSIONを使用することを確認する。
 - ビルド後の`--version`、Inno SetupのAppVersion、配布ファイル名を確認する。
 - サーバーの確認: `tque-server.exe` の起動、トレイの表示、`--quit` の終了コード、クライアントとの版番号の一致、トレイの「接続情報を表示」「トークンを再発行」、サーバー専用インストーラー（自動起動の選択とRunキーの登録・削除、完了画面の起動の選択、更新時の停止と再起動、アンインストール時の削除）を確認する。
+- macOSのインストーラーの確認: Macで `scripts/package-pkg.sh` を実行し、公証が `Accepted` になること、`spctl` が受け入れること、pkgの画面でのインストール・更新と `uninstall.sh` を確認する。
 - macOS・Linuxのサーバーの確認: ZIPに `tque-server`・`service/`・`third-party-licenses-server/` があること、systemd・launchdへの登録、`tque-server` の各オプションと終了コードを確認する。
 - 対象OS/CPUのネイティブ実行、端末操作、署名、インストール・アンインストールを個別に確認する。
 - パッケージのthird-party-licensesとチェックサムを更新する。ZIPの`.zip.sha256`も照合する。コード署名とmacOS公証を混同しない。
