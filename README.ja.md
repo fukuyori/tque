@@ -27,7 +27,7 @@ CLIからタスクを追加し、ツリー形式で一覧を表示する例で�
 go test ./...
 go vet ./...
 ./scripts/build-release.ps1 -OutputDirectory ./.work/build
-./.work/build/tque-windows-amd64.exe
+./.work/build/tque.exe
 ```
 
 ```sh
@@ -38,7 +38,7 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
 ./.work/build/tque-$(go env GOOS)-$(go env GOARCH)
 ```
 
-`go.mod`のtoolchainはGo 1.27.3です。ビルド時に必要なツールチェーンと依存を取得します。実行時にGo、PowerShell、外部DBは不要です。サーバー `tque-server-OS-ARCH` も同時に作成し、`VERSION` の版番号を埋め込みます。
+`go.mod`のtoolchainはGo 1.27.3です。ビルド時に必要なツールチェーンと依存を取得します。実行時にGo、PowerShell、外部DBは不要です。サーバー `tque-server` も同時に作成し、`VERSION` の版番号を埋め込みます。
 
 ## CLI
 
@@ -177,6 +177,7 @@ bash scripts/package-zip.sh linux amd64 ./.work/packages
 Windows用のクライアントZIPは、PowerShellの`scripts/package-zip.ps1`でも作れます。中身は`package-zip.sh`と同じで、`dist/tque-<版>-windows-<CPU>.zip`と`.zip.sha256`を作ります（`-OutputDirectory`で変更可。同名のZIPと`.zip.sha256`がある場合は、新しいものが完成してから上書きします）。`-Sign`を付けると、ZIPに入れる`tque.exe`に署名します（`CODESIGN_CERT`）。作業用フォルダは終了時に削除します。
 
 ```powershell
+./scripts/build-release.ps1 -Arch amd64
 ./scripts/package-zip.ps1 -Arch amd64 -Sign
 ```
 
@@ -202,16 +203,17 @@ tque completion fish | source
 
 ## 配布用スクリプト
 
-`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。対象OSの`tque`と`tque-server`を作ります。`build-release.ps1 -Sign`を付けると、この2つに署名します（Windowsのみ。証明書の指定は下記のインストーラーと同じ`CODESIGN_CERT`）。クロスビルド成功は対象OSでの実行確認を意味しません。
+`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。`build-release.ps1`は、`tque`と`tque-server`（Windowsでは`tque.exe`と`tque-server.exe`）を既定で`dist`に作り、前のものは上書きします。署名はしません。`build-installer.ps1`と`package-zip.ps1`より先に実行してください。この2つは再度ビルドせず、`dist`の実行ファイルをパッケージにします。`-Sign`を付けると、パッケージに入れるコピーに署名します。実行ファイルがない、CPUが違う、`VERSION`より古い場合は中止します。ソースを変更したときや`git pull`の後は、もう一度実行してください。bash版のファイル名は`tque-OS-ARCH`と`tque-server-OS-ARCH`です。クロスビルド成功は対象OSでの実行確認を意味しません。
 
 配布物には`Copyright (c) 2026 fukuyori`を記載した本体の[LICENSE](LICENSE)を同梱します。パッケージ作成スクリプトはLICENSEの欠落や未確定のプレースホルダーを検査します。
 
 [依存モジュール一覧](third-party-licenses/MODULES.txt)に取得対象のバージョンを記録し、対応するサブディレクトリに著作権表示とライセンス原文を保存しました。パッケージ作成時には、テスト用・ツール用の依存とサブディレクトリ内のライセンスを含め、モジュールグラフ全体から再取得します。特定の実行ファイルにリンクされる依存だけの一覧ではありません。
 
-Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`build-release.ps1`で作る実行ファイルを使います。サーバーのアイコン（Tq）は`go run ./scripts/icon`で生成し、`cmd/tque-server/tque.ico`（トレイとインストーラー）と`rsrc_windows_*.syso`（`tque-server.exe`に組み込み、「インストールされているアプリ」にも表示）をコミットしています。`CODESIGN_CERT`には**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値は`http://timestamp.sectigo.com`です。
+Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`package-zip.ps1`で作るZIPを使います。サーバーのアイコン（Tq）は`go run ./scripts/icon`で生成し、`cmd/tque-server/tque.ico`（トレイとインストーラー）と`rsrc_windows_*.syso`（`tque-server.exe`に組み込み、「インストールされているアプリ」にも表示）をコミットしています。`CODESIGN_CERT`には**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値は`http://timestamp.sectigo.com`です。
 
 ```powershell
 # CODESIGN_CERTに証明書のサブジェクト名を設定した環境で実施
+./scripts/build-release.ps1
 ./scripts/build-installer.ps1 -Sign
 ```
 

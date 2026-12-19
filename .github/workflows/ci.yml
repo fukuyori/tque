@@ -54,6 +54,19 @@ jobs:
           $targetOS = go env GOOS
           $targetArch = go env GOARCH
           ./scripts/build-release.ps1 -OS $targetOS -Arch $targetArch -OutputDirectory (Join-Path $env:RUNNER_TEMP 'native-build')
+      - name: Package the client ZIP (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/build-release.ps1 -Arch amd64
+          $built = (Get-FileHash dist/tque.exe).Hash
+          ./scripts/package-zip.ps1 -Arch amd64 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'zip')
+          if (-not (Test-Path -LiteralPath dist/tque-server.exe)) { throw 'missing dist/tque-server.exe' }
+          Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'zip/*.zip') -DestinationPath (Join-Path $env:RUNNER_TEMP 'unzipped')
+          $exe = Get-ChildItem -Path (Join-Path $env:RUNNER_TEMP 'unzipped') -Recurse -Filter tque.exe
+          if ((Get-FileHash $exe.FullName).Hash -ne $built) { throw 'the ZIP does not hold the built tque.exe' }
+          $version = & $exe.FullName --version
+          if ($version -ne "tque version $((Get-Content VERSION -Raw).Trim())") { throw "unexpected version: $version" }
       - name: Race test (Unix)
         if: runner.os != 'Windows'
         run: go test -race ./...

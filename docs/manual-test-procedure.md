@@ -2,7 +2,7 @@
 
 作成日: 2026-12-15
 
-対象は、`scripts/build-installer.ps1` で作るサーバーのインストーラー（`dist/tque-server-1.1.0-windows-amd64-setup.exe`）と、`scripts/build-release.ps1` で作るクライアント（`dist/tque-windows-amd64.exe`）である。各手順の「確認」に書いた結果にならなければ、その時点の `server.log` と画面の表示を記録する。
+対象は、`scripts/build-installer.ps1` で作るサーバーのインストーラー（`dist/tque-server-1.1.0-windows-amd64-setup.exe`）と、`scripts/build-release.ps1` で作るクライアント（`dist/tque.exe`）である。各手順の「確認」に書いた結果にならなければ、その時点の `server.log` と画面の表示を記録する。
 
 ## 全体の流れ
 
@@ -114,7 +114,7 @@
 
 ## 3. クライアント（同じPC）
 
-1. `tque-windows-amd64.exe` を `tque.exe` という名前でコピーし、そのフォルダでPowerShellを開く。
+1. `tque.exe` をコピーし、そのフォルダでPowerShellを開く。
 2. 次を実行する。
 
 ```powershell
@@ -146,7 +146,7 @@
 2. トレイで「再起動」を選び、状態に `[::]:8766` が加わることを確かめる（`listen_tls` が `0.0.0.0:8766` のとき、この形で表示される）。
 3. Windowsセキュリティの「パブリック ネットワークとプライベート ネットワークにこのアプリへのアクセスを許可しますか?」が出たら「許可」を選ぶ（署名なしでは発行元が「不明」と出る）。画面が出たタイミング（何の操作の後か）を記録する。画面が出なかった場合や「キャンセル」を選んだ場合は、マニュアル「他のPCから接続する」の手順（「ファイアウォールによるアプリケーションの許可」で `tque-server.exe` の「プライベート」にチェック）で許可する。他のPCで `i/o timeout` になる場合は、マニュアルの同じ節にある確認の手順（トレイの状態、ブロックの規則の削除、許可の規則の作成）を行う。
 4. トレイの「接続情報を表示」で token と fingerprint を写す。
-5. ビルドしたクライアントの実行ファイル（Windowsは `tque-windows-amd64.exe`、macOSは `tque-darwin-<CPU>`、Linuxは `tque-linux-<CPU>`）をクライアントPCへコピーし、`tque.exe`（macOS・Linuxは `tque`）という名前にする。macOS・Linuxでは、以降の `.\tque.exe` を `./tque` と読み替える。そのPCの `~/.tque/config.json` を次のように書く。
+5. ビルドしたクライアントの実行ファイル（Windowsは `tque.exe`、macOSは `tque-darwin-<CPU>`、Linuxは `tque-linux-<CPU>`）をクライアントPCへコピーし、`tque.exe`（macOS・Linuxは `tque`）という名前にする。macOS・Linuxでは、以降の `.\tque.exe` を `./tque` と読み替える。そのPCの `~/.tque/config.json` を次のように書く。
 
 ```json
 {

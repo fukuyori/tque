@@ -3,7 +3,7 @@ param(
     [ValidateSet('amd64','arm64')][string]$Arch = 'amd64',
     [string]$OutputDirectory,
     # -Sign signs tque.exe in the ZIP with the certificate named by
-    # CODESIGN_CERT (through build-release.ps1 -Sign).
+    # CODESIGN_CERT, as build-installer.ps1 does.
     [switch]$Sign,
     [string]$TimestampUrl = 'http://timestamp.sectigo.com',
     [string]$SignToolPath,
@@ -13,6 +13,7 @@ param(
 # Builds the Windows client ZIP: tque-<version>-windows-<arch>.zip and its
 # .sha256, with the same contents as scripts/package-zip.sh. The ZIP carries
 # the client only; tque-server.exe ships in the Windows installer.
+# Run build-release.ps1 first: this packages dist/tque.exe as it is.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repo 'dist' }
@@ -21,6 +22,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $repo 'LICENSE'))) { throw 'Finalize
 if ((Get-Content -LiteralPath (Join-Path $repo 'LICENSE') -Raw).Contains('{{COPYRIGHT_HOLDER}}')) { throw 'LICENSE still contains an unresolved copyright holder.' }
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must be major.minor.patch' }
+$binary = Join-Path $repo 'dist/tque.exe'
+if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Run ./scripts/build-release.ps1 -Arch $Arch first: $binary does not exist." }
+# The package is named after VERSION, so an executable built before VERSION
+# changed must not go into it. collect-licenses.ps1 checks the OS and the CPU.
+if ((Get-Item -LiteralPath $binary).LastWriteTimeUtc -lt (Get-Item -LiteralPath (Join-Path $repo 'VERSION')).LastWriteTimeUtc) {
+    throw "Run ./scripts/build-release.ps1 -Arch $Arch again: $binary is older than VERSION."
+}
+if ($Sign) {
+    . (Join-Path $PSScriptRoot 'signing.ps1')
+    $null = Get-TqueCertificateArguments -Selector $CertificateSelector
+    if ($TimestampUrl -notmatch '^https?://') { throw '-TimestampUrl is required with -Sign' }
+    $SignToolPath = Resolve-TqueSignTool -Path $SignToolPath
+}
 $name = "tque-$version-windows-$Arch"
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $archive = Join-Path $OutputDirectory "$name.zip"
@@ -29,14 +43,22 @@ $stage = Join-Path $work $name
 New-Item -ItemType Directory -Path $stage | Out-Null
 # The working folder is removed at the end, also when a step fails.
 try {
-    $build = Join-Path $work 'build'
-    $releaseArgs = @{ OS = 'windows'; Arch = $Arch; OutputDirectory = $build }
+    Copy-Item -LiteralPath $binary -Destination $stage
     if ($Sign) {
-        $releaseArgs += @{ Sign = $true; TimestampUrl = $TimestampUrl; CertificateSelector = $CertificateSelector; MachineCertificateStore = $MachineCertificateStore }
-        if ($SignToolPath) { $releaseArgs.SignToolPath = $SignToolPath }
+        # Sign the copy; dist/tque.exe stays unsigned.
+        $oldTool,$oldURL,$oldStore,$oldSelector = $env:TQUE_SIGNTOOL_PATH,$env:TQUE_SIGN_TIMESTAMP_URL,$env:TQUE_SIGN_MACHINE_STORE,$env:TQUE_SIGN_CERT_SELECTOR
+        try {
+            $env:TQUE_SIGNTOOL_PATH = (Resolve-Path -LiteralPath $SignToolPath).Path
+            $env:TQUE_SIGN_TIMESTAMP_URL = $TimestampUrl
+            $env:TQUE_SIGN_MACHINE_STORE = if ($MachineCertificateStore) { '1' } else { '0' }
+            $env:TQUE_SIGN_CERT_SELECTOR = $CertificateSelector
+            & (Join-Path $PSScriptRoot 'sign-file.ps1') -Path (Join-Path $stage 'tque.exe')
+            if ($LASTEXITCODE -ne 0) { throw 'Executable signing failed: tque.exe' }
+        } finally {
+            $env:TQUE_SIGNTOOL_PATH=$oldTool; $env:TQUE_SIGN_TIMESTAMP_URL=$oldURL; $env:TQUE_SIGN_MACHINE_STORE=$oldStore
+            $env:TQUE_SIGN_CERT_SELECTOR=$oldSelector
+        }
     }
-    & (Join-Path $PSScriptRoot 'build-release.ps1') @releaseArgs
-    Copy-Item -LiteralPath (Join-Path $build "tque-windows-$Arch.exe") -Destination (Join-Path $stage 'tque.exe')
     foreach ($file in @('LICENSE','README.md','README.ja.md','CHANGELOG.md')) { Copy-Item -LiteralPath (Join-Path $repo $file) -Destination $stage }
     $docs = Join-Path $stage 'docs'
     New-Item -ItemType Directory -Path $docs | Out-Null
