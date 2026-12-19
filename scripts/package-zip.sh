@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
+# Makes tque-<version>-<os>-<arch>.zip with the client and the server, and its
+# .sha256. Run build-release.sh for the same OS and CPU first.
+#
+# Usage: bash scripts/package-zip.sh [OS] [ARCH] [OUTPUT-DIR]
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 caller_dir=$PWD
 cd "$repo"
-target_os=${1:?Target OS is required}
-target_arch=${2:?Target architecture is required}
-out=${3:?ZIP output directory is required}
+target_os=${1:-$(go env GOOS)}
+target_arch=${2:-$(go env GOARCH)}
+out=${3:-"$repo/dist"}
 [[ "$out" = /* ]] || out="$caller_dir/$out"
 case "$target_os" in windows|darwin|linux) ;; *) echo 'Unsupported OS' >&2; exit 2;; esac
 case "$target_arch" in amd64|arm64) ;; *) echo 'Unsupported architecture' >&2; exit 2;; esac
@@ -17,22 +21,23 @@ if grep -Fq '{{COPYRIGHT_HOLDER}}' LICENSE; then
     exit 1
 fi
 command -v zip >/dev/null || { echo 'zip is required; install it before packaging.' >&2; exit 1; }
+. scripts/built-binary.sh
+client=$(built_binary tque "$target_os" "$target_arch")
+server=$(built_binary tque-server "$target_os" "$target_arch")
 mkdir -p -- "$out"
 out=$(cd -- "$out" && pwd)
 name="tque-$version-$target_os-$target_arch"
 archive="$out/$name.zip"
-[[ ! -e "$archive" ]] || { echo "Archive already exists: $archive" >&2; exit 1; }
 work=$(mktemp -d "${TMPDIR:-/tmp}/tque-zip.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
 stage="$work/$name"
 mkdir -p -- "$stage"
-bash scripts/build-release.sh "$target_os" "$target_arch" "$work/build"
 suffix=''; [[ "$target_os" != windows ]] || suffix=.exe
-cp -- "$work/build/tque-$target_os-$target_arch$suffix" "$stage/tque$suffix"
-chmod 755 "$stage/tque$suffix"
-# On Windows the server ships in the installer, not in the ZIP.
+cp -- "$client" "$stage/tque$suffix"
+cp -- "$server" "$stage/tque-server$suffix"
+chmod 755 "$stage/tque$suffix" "$stage/tque-server$suffix"
+# Files to register the server with systemd or launchd.
 if [[ "$target_os" != windows ]]; then
-    cp -- "$work/build/tque-server-$target_os-$target_arch" "$stage/tque-server"
-    chmod 755 "$stage/tque-server"
     mkdir -p "$stage/service"
     cp -- "service/$target_os/"* "$stage/service/"
 fi
@@ -42,11 +47,13 @@ cp docs/user-manual.md docs/user-manual.ja.md "$stage/docs/"
 # Pictures the manuals link to.
 cp -R docs/images "$stage/docs/"
 bash scripts/collect-licenses.sh "$stage/third-party-licenses" "$stage/tque$suffix" "$target_os" "$target_arch"
-[[ "$target_os" == windows ]] || bash scripts/collect-licenses.sh "$stage/third-party-licenses-server" "$stage/tque-server" "$target_os" "$target_arch"
-(cd "$work" && zip -q -r "$archive" "$name")
+bash scripts/collect-licenses.sh "$stage/third-party-licenses-server" "$stage/tque-server$suffix" "$target_os" "$target_arch"
+(cd "$work" && zip -q -r "$name.zip" "$name")
+# Only a complete archive replaces an earlier one.
+mv -f -- "$work/$name.zip" "$archive"
 (cd "$out" && if command -v sha256sum >/dev/null; then
     sha256sum "$name.zip" > "$name.zip.sha256"
 else
     shasum -a 256 "$name.zip" > "$name.zip.sha256"
 fi)
-printf 'Packaged: %s\nStaging retained: %s\n' "$archive" "$work"
+printf 'Packaged: %s\n' "$archive"

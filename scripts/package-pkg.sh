@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Builds the macOS installer of the server, dist/tque-server-<version>-macos.pkg
 # (arm64 and x86_64), signs it with Developer ID, has it notarized by Apple and
-# staples the ticket. Runs on macOS only.
+# staples the ticket. Runs on macOS only. Build both executables first:
+#   bash scripts/build-release.sh darwin arm64
+#   bash scripts/build-release.sh darwin amd64
 #
 # Usage: bash scripts/package-pkg.sh [options]
 #   --skip-notarize   sign, but do not submit to Apple
@@ -42,6 +44,10 @@ version=$(tr -d '\r\n' < VERSION)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'invalid VERSION'
 [[ -s LICENSE ]] && ! grep -Fq '{{COPYRIGHT_HOLDER}}' LICENSE || die 'LICENSE is missing or unresolved'
 
+. scripts/built-binary.sh
+arm64=$(built_binary tque-server darwin arm64)
+amd64=$(built_binary tque-server darwin amd64)
+
 # The only valid identity of a kind; more than one must be chosen explicitly.
 # One certificate held in several keychains is listed several times.
 identity() {
@@ -55,7 +61,7 @@ $found"
 app_id=${TQUE_APP_SIGN_IDENTITY:-}
 installer_id=${TQUE_INSTALLER_SIGN_IDENTITY:-}
 profile=${TQUE_NOTARY_PROFILE:-notarytool}
-# Check every credential before building.
+# Check every credential before packaging.
 if [[ $sign == 1 ]]; then
     [[ -n "$app_id" ]] || app_id=$(identity 'Developer ID Application' TQUE_APP_SIGN_IDENTITY)
     [[ -n "$installer_id" ]] || installer_id=$(identity 'Developer ID Installer' TQUE_INSTALLER_SIGN_IDENTITY)
@@ -68,13 +74,11 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/tque-pkg.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 root="$work/root"
-mkdir -p "$root/docs" "$work/build" "$work/resources"
+mkdir -p "$root/docs" "$work/resources"
 
-for arch in arm64 amd64; do
-    bash scripts/build-release.sh darwin "$arch" "$work/build"
-    bash scripts/collect-licenses.sh "$root/third-party-licenses/$arch" "$work/build/tque-server-darwin-$arch" darwin "$arch"
-done
-lipo -create "$work/build/tque-server-darwin-arm64" "$work/build/tque-server-darwin-amd64" -output "$root/tque-server"
+bash scripts/collect-licenses.sh "$root/third-party-licenses/arm64" "$arm64" darwin arm64
+bash scripts/collect-licenses.sh "$root/third-party-licenses/amd64" "$amd64" darwin amd64
+lipo -create "$arm64" "$amd64" -output "$root/tque-server"
 chmod 755 "$root/tque-server"
 if [[ $sign == 1 ]]; then
     codesign --force --timestamp --options runtime --identifier "$label" --sign "$app_id" "$root/tque-server"

@@ -25,7 +25,7 @@ tqueは、ターミナルで使うタスク管理アプリです。コマンド�
 
 ## 起動する
 
-実行ファイルはWindows、macOS、Linux向けです。OSとCPUに合うものを使用してください。`amd64`はx64、`arm64`はARM64向けです。実行時にGoや外部データベースは必要ありません。サーバー（`tque-server`）も3つのOSで動きます。Windowsのサーバーはインストーラーにだけ含まれます。インストーラーはサーバーPC用で、`tque.exe` は含みません。サーバーPCでも、`tque.exe` はZIPのものをコピーして使います。macOS・LinuxのZIPには `tque` と `tque-server` の両方が入っています。ビルド方法・ActionsのZIP取得方法は[README](../README.ja.md)、OSごとの検証状況は[実装・検証記録](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md)を参照してください。
+実行ファイルはWindows、macOS、Linux向けです。OSとCPUに合うものを使用してください。`amd64`はx64、`arm64`はARM64向けです。実行時にGoや外部データベースは必要ありません。サーバー（`tque-server`）も3つのOSで動きます。どのOSのZIPにも `tque` と `tque-server` の両方が入っています。インストーラーはサーバーPC用で、`tque` は含みません。サーバーPCでも、`tque` はZIPのものをコピーして使います。Windowsのサーバーはインストーラーで入れてください。ZIPの `tque-server.exe` も直接起動できますが、サインイン時に自動では起動しません。ビルド方法・ActionsのZIP取得方法は[README](../README.ja.md)、OSごとの検証状況は[実装・検証記録](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md)を参照してください。
 
 WindowsのPowerShellで、カレントディレクトリにある実行ファイルを起動する例です。
 
@@ -441,15 +441,15 @@ macOS・Linuxのサーバーにはトレイのアイコンがありません。�
 #### Debian・Ubuntu: debパッケージを使う
 
 ```sh
-sudo apt install ./tque_<バージョン>_amd64.deb
+sudo apt install ./tque-server_<バージョン>_amd64.deb
 systemctl --user enable --now tque-server
 ```
 
-ARM64では`arm64`のファイルを使います。`tque`と`tque-server`の両方が`/usr/bin`に入ります。パッケージを入れただけではサーバーは起動しません。2行目を実行すると、すぐに起動し、以後はサインイン時に起動します。クライアントだけを使うPCでは、2行目は不要です。PCの起動時から動かし、サインアウト後も動かし続けるには、`loginctl enable-linger`を1回実行します。
+ARM64では`arm64`のファイルを使います。`/usr/bin`に入るのはサーバーの`tque-server`だけです。クライアントの`tque`はZIPから入れます。パッケージを入れただけではサーバーは起動しません。2行目を実行すると、すぐに起動し、以後はサインイン時に起動します。PCの起動時から動かし、サインアウト後も動かし続けるには、`loginctl enable-linger`を1回実行します。
 
 - 更新するには、新しいパッケージを同じように入れてから、`systemctl --user daemon-reload`と`systemctl --user restart tque-server`を実行します。それまでは古いサーバーが動き続け、新しいクライアントを拒否します（`VersionMismatch`）。
-- 削除するには、`systemctl --user disable --now tque-server`を実行してから、`sudo apt remove tque`を実行します。DBと設定は残ります。
-- 以前にZIPから入れた場合は、先に`systemctl --user disable --now tque-server`で止め、`~/.config/systemd/user/tque-server.service`と`~/.local/bin`の実行ファイルを削除します。残っていると、パッケージのものより優先されます。
+- 削除するには、`systemctl --user disable --now tque-server`を実行してから、`sudo apt remove tque-server`を実行します。DBと設定は残ります。
+- 以前にZIPから入れた場合は、先に`systemctl --user disable --now tque-server`で止め、`~/.config/systemd/user/tque-server.service`と`~/.local/bin/tque-server`を削除します。残っていると、パッケージのものより優先されます。
 
 以降に出てくるコマンドは、`~/.local/bin/`を付けずに実行します。
 

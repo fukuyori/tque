@@ -14,7 +14,7 @@ for target_arch in amd64 arm64; do
     for target_os in windows darwin linux; do
         names+=("tque-$version-$target_os-$target_arch.zip")
     done
-    names+=("tque_${version}_$target_arch.deb")
+    names+=("tque-server_${version}_$target_arch.deb")
 done
 for name in "${names[@]}"; do
     [[ -s "$asset_dir/$name" && -s "$asset_dir/$name.sha256" ]] || {

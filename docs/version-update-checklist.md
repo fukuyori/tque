@@ -13,13 +13,14 @@
 - サーバーの確認: `tque-server.exe` の起動、トレイの表示、`--quit` の終了コード、クライアントとの版番号の一致、トレイの「接続情報を表示」「トークンを再発行」、サーバー専用インストーラー（自動起動の選択とRunキーの登録・削除、完了画面の起動の選択、更新時の停止と再起動、アンインストール時の削除）を確認する。
 - debパッケージの確認: CIの `scripts/test-deb.sh` が成功すること、`dpkg-deb --info` の版とCPUを確認する。
 - macOSのインストーラーの確認: Macで `scripts/package-pkg.sh` を実行し、公証が `Accepted` になること、`spctl` が受け入れること、pkgの画面でのインストール・更新と `uninstall.sh` を確認する。
+- ZIPの確認: どのOSのZIPにも `tque` と `tque-server` の両方があることを確認する。
 - macOS・Linuxのサーバーの確認: ZIPに `tque-server`・`service/`・`third-party-licenses-server/` があること、systemd・launchdへの登録、`tque-server` の各オプションと終了コードを確認する。
 - 対象OS/CPUのネイティブ実行、端末操作、署名、インストール・アンインストールを個別に確認する。
 - パッケージのthird-party-licensesとチェックサムを更新する。ZIPの`.zip.sha256`も照合する。コード署名とmacOS公証を混同しない。
 
 ## 配布ライセンスの確認
 
-- ZIP・tar.gz・Inno Setupの各作成スクリプトは、配布する実行ファイルとOS・CPUを `scripts/collect-licenses.sh` / `.ps1` に渡す。共通処理は `scripts/licenses` にある。
+- ZIP・deb・pkg・Inno Setupの各作成スクリプトは、配布する実行ファイルとOS・CPUを `scripts/collect-licenses.sh` / `.ps1` に渡す。共通処理は `scripts/licenses` にある。
 - ビルドと同じOS・CPU、`CGO_ENABLED=0` で取得した依存モジュールと、実行ファイル内のモジュール名・バージョンが一致することを確認する。実行ファイルのOS・CPU・Goバージョンも照合し、不一致はエラーにする。
 - 対象モジュールの `LICENSE*`・`COPYING*`・`NOTICE*`・`COPYRIGHT*` は、サブフォルダーを含め原文のまま同梱する。ライセンスが見つからない場合、空の場合、読み取りに失敗した場合は作成を停止する。
 - `GO-LICENSE` はビルドと同じバージョンのGoから取得する。`MODULES.txt` のモジュール名・バージョンと同梱フォルダーを照合する。

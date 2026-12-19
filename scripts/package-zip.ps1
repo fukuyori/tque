@@ -2,7 +2,7 @@
 param(
     [ValidateSet('amd64','arm64')][string]$Arch = 'amd64',
     [string]$OutputDirectory,
-    # -Sign signs tque.exe in the ZIP with the certificate named by
+    # -Sign signs the executables in the ZIP with the certificate named by
     # CODESIGN_CERT, as build-installer.ps1 does.
     [switch]$Sign,
     [string]$TimestampUrl = 'http://timestamp.sectigo.com',
@@ -10,10 +10,10 @@ param(
     [ValidateSet('SubjectName','Thumbprint')][string]$CertificateSelector = 'SubjectName',
     [switch]$MachineCertificateStore
 )
-# Builds the Windows client ZIP: tque-<version>-windows-<arch>.zip and its
-# .sha256, with the same contents as scripts/package-zip.sh. The ZIP carries
-# the client only; tque-server.exe ships in the Windows installer.
-# Run build-release.ps1 first: this packages .work/build/tque.exe as it is.
+# Makes the Windows ZIP: tque-<version>-windows-<arch>.zip and its .sha256,
+# with the client and the server as scripts/package-zip.sh does. Run
+# build-release.ps1 first: this packages the executables in .work/build as
+# they are.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repo 'dist' }
@@ -22,12 +22,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $repo 'LICENSE'))) { throw 'Finalize
 if ((Get-Content -LiteralPath (Join-Path $repo 'LICENSE') -Raw).Contains('{{COPYRIGHT_HOLDER}}')) { throw 'LICENSE still contains an unresolved copyright holder.' }
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'VERSION must be major.minor.patch' }
-$binary = Join-Path $repo '.work/build/tque.exe'
-if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Run ./scripts/build-release.ps1 -Arch $Arch first: $binary does not exist." }
-# The package is named after VERSION, so an executable built before VERSION
-# changed must not go into it. collect-licenses.ps1 checks the OS and the CPU.
-if ((Get-Item -LiteralPath $binary).LastWriteTimeUtc -lt (Get-Item -LiteralPath (Join-Path $repo 'VERSION')).LastWriteTimeUtc) {
-    throw "Run ./scripts/build-release.ps1 -Arch $Arch again: $binary is older than VERSION."
+$programs = @('tque.exe','tque-server.exe')
+foreach ($program in $programs) {
+    $binary = Join-Path $repo ".work/build/$program"
+    if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Run ./scripts/build-release.ps1 -Arch $Arch first: $binary does not exist." }
+    # The package is named after VERSION, so an executable built before VERSION
+    # changed must not go into it. collect-licenses.ps1 checks the OS and the CPU.
+    if ((Get-Item -LiteralPath $binary).LastWriteTimeUtc -lt (Get-Item -LiteralPath (Join-Path $repo 'VERSION')).LastWriteTimeUtc) {
+        throw "Run ./scripts/build-release.ps1 -Arch $Arch again: $binary is older than VERSION."
+    }
 }
 if ($Sign) {
     . (Join-Path $PSScriptRoot 'signing.ps1')
@@ -43,17 +46,19 @@ $stage = Join-Path $work $name
 New-Item -ItemType Directory -Path $stage | Out-Null
 # The working folder is removed at the end, also when a step fails.
 try {
-    Copy-Item -LiteralPath $binary -Destination $stage
+    foreach ($program in $programs) { Copy-Item -LiteralPath (Join-Path $repo ".work/build/$program") -Destination $stage }
     if ($Sign) {
-        # Sign the copy; .work/build/tque.exe stays unsigned.
+        # Sign the copies; those in .work/build stay unsigned.
         $oldTool,$oldURL,$oldStore,$oldSelector = $env:TQUE_SIGNTOOL_PATH,$env:TQUE_SIGN_TIMESTAMP_URL,$env:TQUE_SIGN_MACHINE_STORE,$env:TQUE_SIGN_CERT_SELECTOR
         try {
             $env:TQUE_SIGNTOOL_PATH = (Resolve-Path -LiteralPath $SignToolPath).Path
             $env:TQUE_SIGN_TIMESTAMP_URL = $TimestampUrl
             $env:TQUE_SIGN_MACHINE_STORE = if ($MachineCertificateStore) { '1' } else { '0' }
             $env:TQUE_SIGN_CERT_SELECTOR = $CertificateSelector
-            & (Join-Path $PSScriptRoot 'sign-file.ps1') -Path (Join-Path $stage 'tque.exe')
-            if ($LASTEXITCODE -ne 0) { throw 'Executable signing failed: tque.exe' }
+            foreach ($program in $programs) {
+                & (Join-Path $PSScriptRoot 'sign-file.ps1') -Path (Join-Path $stage $program)
+                if ($LASTEXITCODE -ne 0) { throw "Executable signing failed: $program" }
+            }
         } finally {
             $env:TQUE_SIGNTOOL_PATH=$oldTool; $env:TQUE_SIGN_TIMESTAMP_URL=$oldURL; $env:TQUE_SIGN_MACHINE_STORE=$oldStore
             $env:TQUE_SIGN_CERT_SELECTOR=$oldSelector
@@ -66,6 +71,7 @@ try {
     # Pictures the manuals link to.
     Copy-Item -LiteralPath (Join-Path $repo 'docs/images') -Destination $docs -Recurse
     & (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses') -BinaryPath (Join-Path $stage 'tque.exe') -OS windows -Arch $Arch
+    & (Join-Path $PSScriptRoot 'collect-licenses.ps1') -OutputDirectory (Join-Path $stage 'third-party-licenses-server') -BinaryPath (Join-Path $stage 'tque-server.exe') -OS windows -Arch $Arch
     # The ZIP holds one folder named like the archive, as package-zip.sh does.
     # Both files are made in the working folder and moved out only when
     # complete, so a failure while building leaves the output folder as it was.

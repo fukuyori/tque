@@ -31,7 +31,7 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 # The working folder is removed at the end, also when a step fails.
 try {
 $version = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
-# The installer is for the server PC only; the ZIP holds the client.
+# The installer holds the server only; the client is in the ZIP.
 Copy-Item -LiteralPath $binary -Destination $stage
 foreach ($file in @('LICENSE','README.md','README.ja.md','CHANGELOG.md')) { Copy-Item -LiteralPath (Join-Path $repo $file) -Destination $stage }
 $docsStage = Join-Path $stage 'docs'

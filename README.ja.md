@@ -34,7 +34,7 @@ go vet ./...
 # macOS / Linux（Goを導入済みの環境）
 go test ./...
 go vet ./...
-bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
+bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)"
 ./.work/build/tque-$(go env GOOS)-$(go env GOARCH)
 ```
 
@@ -152,7 +152,7 @@ tque-1.1.0-linux-amd64.zip
 tque-1.1.0-linux-arm64.zip
 ```
 
-`darwin`はmacOSです。ZIP内の同名ディレクトリに、クライアントのアプリ本体（Windowsは`tque.exe`、macOS/Linuxは`tque`とサーバー`tque-server`、自動起動の登録用の`service/`。Windowsのサーバーはインストーラーにだけ含めます）、英語・日本語のREADME、CHANGELOG、docs（英語・日本語の利用マニュアルとその画像）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
+`darwin`はmacOSです。ZIP内の同名ディレクトリに、クライアント`tque`とサーバー`tque-server`（Windowsは`.exe`付き）、macOS/Linuxでは自動起動の登録用の`service/`、英語・日本語のREADME、CHANGELOG、docs（英語・日本語の利用マニュアルとその画像）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
 
 GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** から対象を取得します。各ArtifactにはZIPと`.zip.sha256`チェックサムを含みます。ダウンロードするアーカイブの中に目的のZIPがあるため、中のZIPも展開してください。実行ファイルはランナーの一時ディレクトリでビルドし、リポジトリの`dist`には置きません。バージョンタグのpush時は、以下の手順でReleaseにも登録します。タグ作成や署名付きインストーラー作成は行いません。
 
@@ -168,13 +168,14 @@ GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** 
 
 Actionsの設定は[setup-goのバージョンファイル指定](https://github.com/actions/setup-go/blob/main/docs/advanced-usage.md)と[upload-artifactの公式資料](https://github.com/actions/upload-artifact)を参照しています。
 
-Goと`zip`を導入したUnix環境で、次のコマンドでスクリプトを確認できます。既存の同名ZIPは上書きしません。
+Goと`zip`を導入したUnix環境で、次のコマンドでスクリプトを確認できます。ZIPは`dist`にでき、同名のものは上書きします。
 
 ```sh
-bash scripts/package-zip.sh linux amd64 ./.work/packages
+bash scripts/build-release.sh linux amd64
+bash scripts/package-zip.sh linux amd64
 ```
 
-Windows用のクライアントZIPは、PowerShellの`scripts/package-zip.ps1`でも作れます。中身は`package-zip.sh`と同じで、`dist/tque-<版>-windows-<CPU>.zip`と`.zip.sha256`を作ります（`-OutputDirectory`で変更可。同名のZIPと`.zip.sha256`がある場合は、新しいものが完成してから上書きします）。`-Sign`を付けると、ZIPに入れる`tque.exe`に署名します（`CODESIGN_CERT`）。作業用フォルダは終了時に削除します。
+Windows用のZIPは、PowerShellの`scripts/package-zip.ps1`でも作れます。中身は`package-zip.sh`と同じで、`dist/tque-<版>-windows-<CPU>.zip`と`.zip.sha256`を作ります（`-OutputDirectory`で変更可。同名のZIPと`.zip.sha256`がある場合は、新しいものが完成してから上書きします）。`-Sign`を付けると、ZIPに入れる`tque.exe`と`tque-server.exe`に署名します（`CODESIGN_CERT`）。作業用フォルダは終了時に削除します。
 
 ```powershell
 ./scripts/build-release.ps1 -Arch amd64
@@ -203,13 +204,13 @@ tque completion fish | source
 
 ## 配布用スクリプト
 
-`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。`build-release.ps1`は、`tque`と`tque-server`（Windowsでは`tque.exe`と`tque-server.exe`）を既定で`.work/build`に作り、前のものは上書きします。署名はしません。`build-installer.ps1`と`package-zip.ps1`より先に実行してください。この2つは再度ビルドせず、`.work/build`の実行ファイルをパッケージにします。`-Sign`を付けると、パッケージに入れるコピーに署名します。実行ファイルがない、CPUが違う、`VERSION`より古い場合は中止します。ソースを変更したときや`git pull`の後は、もう一度実行してください。bash版のファイル名は`tque-OS-ARCH`と`tque-server-OS-ARCH`です。クロスビルド成功は対象OSでの実行確認を意味しません。
+`build-release.ps1 -OS windows|darwin|linux -Arch amd64|arm64`、または`bash scripts/build-release.sh OS ARCH`で対象別にビルドします。`build-release.ps1`は、`tque`と`tque-server`（Windowsでは`tque.exe`と`tque-server.exe`）を既定で`.work/build`に作り、前のものは上書きします。署名はしません。`build-installer.ps1`と`package-zip.ps1`より先に実行してください。この2つは再度ビルドせず、`.work/build`の実行ファイルをパッケージにします。`-Sign`を付けると、パッケージに入れるコピーに署名します。実行ファイルがない、CPUが違う、`VERSION`より古い場合は中止します。ソースを変更したときや`git pull`の後は、もう一度実行してください。bash版（`build-release.sh`）のファイル名は`tque-OS-ARCH`と`tque-server-OS-ARCH`です。`package-zip.sh`・`package-deb.sh`・`package-pkg.sh`も、同じように先に`build-release.sh`を実行してから使います。クロスビルド成功は対象OSでの実行確認を意味しません。
 
 配布物には`Copyright (c) 2026 fukuyori`を記載した本体の[LICENSE](LICENSE)を同梱します。パッケージ作成スクリプトはLICENSEの欠落や未確定のプレースホルダーを検査します。
 
 [依存モジュール一覧](third-party-licenses/MODULES.txt)に取得対象のバージョンを記録し、対応するサブディレクトリに著作権表示とライセンス原文を保存しました。パッケージ作成時には、テスト用・ツール用の依存とサブディレクトリ内のライセンスを含め、モジュールグラフ全体から再取得します。特定の実行ファイルにリンクされる依存だけの一覧ではありません。
 
-Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`package-zip.ps1`で作るZIPを使います。サーバーのアイコン（Tq）は`go run ./scripts/icon`で生成し、`cmd/tque-server/tque.ico`（トレイとインストーラー）と`rsrc_windows_*.syso`（`tque-server.exe`に組み込み、「インストールされているアプリ」にも表示）をコミットしています。`CODESIGN_CERT`には**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値は`http://timestamp.sectigo.com`です。
+Windowsは`build-installer.ps1`でInno Setupを使用します。インストーラーはサーバーPC用で、`tque-server.exe`だけを含めます（`dist/tque-server-<版>-windows-<CPU>-setup.exe`）。`-Sign`指定時は`tque-server.exe`、インストーラー、アンインストーラーに署名します。クライアントは`package-zip.ps1`で作るZIPに入っています。サーバーのアイコン（Tq）は`go run ./scripts/icon`で生成し、`cmd/tque-server/tque.ico`（トレイとインストーラー）と`rsrc_windows_*.syso`（`tque-server.exe`に組み込み、「インストールされているアプリ」にも表示）をコミットしています。`CODESIGN_CERT`には**証明書ストア内の証明書のサブジェクト名**を指定し、`signtool /n`へ渡します。SignToolはWindows SDK（OSのネイティブアーキテクチャ優先、次にx64）またはPATHから検出します。RFC3161タイムスタンプURLの既定値は`http://timestamp.sectigo.com`です。
 
 ```powershell
 # CODESIGN_CERTに証明書のサブジェクト名を設定した環境で実施
@@ -219,14 +220,16 @@ Windowsは`build-installer.ps1`でInno Setupを使用します。インストー
 
 40桁のSHA1拇印で選ぶ場合は、`CODESIGN_CERT`に拇印を設定し、`-CertificateSelector Thumbprint`を追加してください。既定の選択方法は`SubjectName`で、証明書ファイルやPFXには対応しません。`-SignToolPath`／`-TimestampUrl`で検出先やタイムスタンプサービスを変更できます。CurrentUserの証明書ストアを既定とし、LocalMachineは`-MachineCertificateStore`を明示します。設定、サーバーのフォルダ、DBはアンインストールで削除しません。`/n`と`/sha1`の指定方法は[MicrosoftのSignTool公式資料](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)を参照しています。
 
-macOS/Linuxは`bash scripts/package-release.sh OS ARCH`でtar.gzとSHA256を作成します。ライセンス類を同梱します。ZIPとtar.gzの実行ファイルには、Developer IDの署名と公証はありません。
+macOS/LinuxのZIPの実行ファイルには、Developer IDの署名と公証はありません。
 
-Debian・Ubuntuでは、`bash scripts/package-deb.sh [amd64|arm64] [出力先]`で`tque_<版>_<CPU>.deb`を作成します。クライアント、サーバー、systemdのユーザーユニットを含みます。CIでインストールと削除を確認し、Releaseにも含めます。
+Debian・Ubuntuでは、`bash scripts/build-release.sh linux amd64|arm64`の後に`bash scripts/package-deb.sh [amd64|arm64] [出力先]`で`tque-server_<版>_<CPU>.deb`を作成します。サーバーとsystemdのユーザーユニットを含み、クライアントは含みません。CIでインストールと削除を確認し、Releaseにも含めます。
 
 macOSでは、`scripts/package-pkg.sh`でサーバーのインストーラー`dist/tque-server-<版>-macos.pkg`（AppleシリコンとIntelの両対応）を作成します。Developer IDで署名し、Appleに提出して公証を受け、その結果をpkgに付けます。含めるのは`tque-server`だけで、現在のユーザーにインストールします。公証の認証情報は、最初に1回キーチェーンへ保存します。
 
 ```sh
 xcrun notarytool store-credentials notarytool --apple-id APPLE-ID --team-id TEAM-ID
+bash scripts/build-release.sh darwin arm64
+bash scripts/build-release.sh darwin amd64
 bash scripts/package-pkg.sh
 ```
 

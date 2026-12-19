@@ -639,7 +639,7 @@ CPU、メモリ、OS、Go版、端末、データ生成条件、階層深さ、�
 - `scripts/build-release.sh`: macOS/Linuxからのリリースビルド入口。同じVERSION、対象、出力規則を使用する。
 - `scripts/build-installer.ps1`: Windows用Inno Setupインストーラー作成。-Sign指定時に環境変数CODESIGN_CERTを利用してアプリ実行ファイル、インストーラー、アンインストーラーへ署名する。
 - `installer/tque.iss`: Windowsのインストール対象、アンインストール、署名処理の構成。
-- `scripts/package-release.sh`: macOS/Linux用アーカイブ作成。対象OS/CPU、実行権限、ライセンス、チェックサムを確認する。
+- `scripts/package-zip.sh`: 各OS用のZIP作成（2026-12-19にtar.gzから変更し、`package-release.sh` は廃止）。対象OS/CPU、実行権限、ライセンス、チェックサムを確認する。
 - `docs/version-update-checklist.md`: バージョン変更時に更新する実ファイル一覧。
 
 CODESIGN_CERTの値の形式、署名ツール、タイムスタンプ先、既存スクリプトとの互換性は未確認。値をログへ出さず、署名失敗時に未署名の成功成果物として扱わない。アンインストーラー署名の具体的方法はInno Setupの公式仕様を確認して実装する。
@@ -653,7 +653,7 @@ CODESIGN_CERTの値の形式、署名ツール、タイムスタンプ先、既�
 - docs/version-update-checklist.mdにはVERSIONの更新、リリースノート（CHANGELOG.md）の追記、バージョンを記載した利用文書の確認、生成物への反映確認を記載する。実装後に実ファイル一覧を確定し、値を複数ファイルで手動同期させない。
 - Windowsはユーザー単位のインストールとし、管理者権限を必須としない。インストール先は%LOCALAPPDATA%/Programs/tque。
 - WindowsではユーザーのPATHへインストール先を重複なく追加する。既存項目の有無と追加実績を記録し、アンインストール時は自ら追加した項目だけを削除する。既存PATH全体の古い値で上書きしない。更新インストールでも追加実績を引き継ぐ。
-- macOS/LinuxはOS/CPU別のtar.gzで実行ファイルとライセンス・利用手順を提供する。利用者がPATHの通った場所へ配置する方式とし、ユーザー単位の配置例は~/.local/bin/tque。シェル設定を自動編集せず、PATH追加が必要なら手順を示す。初版でHomebrew、deb、rpmへの登録は必須にしない。
+- macOS/LinuxはOS/CPU別のZIPで実行ファイルとライセンス・利用手順を提供する。利用者がPATHの通った場所へ配置する方式とし、ユーザー単位の配置例は~/.local/bin/tque。シェル設定を自動編集せず、PATH追加が必要なら手順を示す。初版でHomebrew、deb、rpmへの登録は必須にしない。
 - アンインストールで~/.tqueの設定・既定データ、および指定先のデータを削除しない。インストーラーは利用者のconfig.jsonを生成・上書きしない。
 
 第7版でスクリプト・VERSIONを作成した。署名・インストール・配布パッケージの検証状態はimplementation-status.mdを参照。

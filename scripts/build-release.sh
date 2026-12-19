@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Builds tque-OS-ARCH and tque-server-OS-ARCH (.exe on Windows) into
+# .work/build, replacing earlier ones; dist holds packages only. package-zip.sh,
+# package-deb.sh and package-pkg.sh package these files without building again.
+#
+# Usage: bash scripts/build-release.sh [OS] [ARCH] [OUTPUT-DIR]
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 caller_dir=$PWD

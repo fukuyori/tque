@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the Debian package tque_<version>_<arch>.deb with the client, the
-# server and its systemd user unit. The server is not started: each user who
-# wants it enables the unit.
+# Builds the Debian package tque-server_<version>_<arch>.deb with the server
+# and its systemd user unit. The client is in the ZIP, as on Windows and macOS.
+# Run build-release.sh first. The server is not started: each user who wants it
+# enables the unit.
 #
 # Usage: bash scripts/package-deb.sh [amd64|arm64] [OUTPUT-DIR]
 set -euo pipefail
@@ -19,17 +20,16 @@ if [[ ! -s LICENSE ]] || grep -Fq '{{COPYRIGHT_HOLDER}}' LICENSE; then
     echo 'LICENSE is missing or unresolved.' >&2; exit 1
 fi
 umask 022
+. scripts/built-binary.sh
+server=$(built_binary tque-server linux "$arch")
 work=$(mktemp -d "${TMPDIR:-/tmp}/tque-deb.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 root="$work/root"
-doc="$root/usr/share/doc/tque"
+doc="$root/usr/share/doc/tque-server"
 mkdir -p "$root/DEBIAN" "$doc"
 
-bash scripts/build-release.sh linux "$arch" "$work/build"
-for name in tque tque-server; do
-    install -D -m 755 "$work/build/$name-linux-$arch" "$root/usr/bin/$name"
-    bash scripts/collect-licenses.sh "$doc/third-party-licenses/$name" "$root/usr/bin/$name" linux "$arch"
-done
+install -D -m 755 "$server" "$root/usr/bin/tque-server"
+bash scripts/collect-licenses.sh "$doc/third-party-licenses" "$root/usr/bin/tque-server" linux "$arch"
 mkdir -p "$root/usr/lib/systemd/user"
 unit="$root/usr/lib/systemd/user/tque-server.service"
 {
@@ -49,7 +49,7 @@ sed -i 's|(\.\./README|(README|g' "$doc"/user-manual*.md
 sed -i 's|(docs/user-manual|(user-manual|g' "$doc"/README*.md
 
 cat > "$root/DEBIAN/control" <<X
-Package: tque
+Package: tque-server
 Version: $version
 Architecture: $arch
 Maintainer: fukuyori <fukuyori@users.noreply.github.com>
@@ -57,17 +57,17 @@ Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)
 Section: utils
 Priority: optional
 Homepage: https://github.com/fukuyori/tque
-Description: terminal task manager with hierarchy and dependencies
+Description: server of the tque task manager
  tque manages tasks from a command line and an interactive terminal screen.
- The tasks are kept by tque-server, which runs on one PC; the clients on
- other PCs connect to it.
+ The tasks are kept by tque-server, which runs on one PC. This package holds
+ the server only; the client, tque, is distributed as a ZIP file.
  .
  The server is not started by the installation. To run it for yourself:
  systemctl --user enable --now tque-server
 X
 (cd "$root" && find usr -type f -print0 | sort -z | xargs -0 md5sum) > "$root/DEBIAN/md5sums"
 
-name="tque_${version}_$arch.deb"
+name="tque-server_${version}_$arch.deb"
 # xz is read by every supported Debian and Ubuntu release.
 dpkg-deb --root-owner-group -Zxz --build "$root" "$work/$name"
 # Only a complete package replaces an earlier one.

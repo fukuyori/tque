@@ -23,7 +23,7 @@ Version 1.0.0 changed how data is stored. Data from 0.9 and earlier is not carri
 
 ## Starting tque
 
-Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server `tque-server` also runs on all three. On Windows it ships only in the installer, which is for the server PC and does not contain `tque.exe`; on the server PC too, use `tque.exe` from the ZIP. The macOS and Linux ZIPs contain both `tque` and `tque-server`. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
+Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server `tque-server` also runs on all three. The ZIP for every OS contains both `tque` and `tque-server`. The installers are for the server PC and do not contain `tque`; on the server PC too, use `tque` from the ZIP. On Windows, install the server with the installer: `tque-server.exe` from the ZIP can be run directly, but does not start at sign-in. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
 
 After extracting a ZIP, open a terminal in the directory containing the executable.
 
@@ -440,15 +440,15 @@ On macOS and Linux the server has no tray icon. It runs in the background and is
 #### Debian and Ubuntu: the deb package
 
 ```sh
-sudo apt install ./tque_<version>_amd64.deb
+sudo apt install ./tque-server_<version>_amd64.deb
 systemctl --user enable --now tque-server
 ```
 
-Use the `arm64` file on ARM64. The package installs both `tque` and `tque-server` in `/usr/bin`. It does not start the server; the second command starts it for you, now and whenever you sign in. Skip it on a PC that only uses the client. To run the server from boot and after signing out, run `loginctl enable-linger` once.
+Use the `arm64` file on ARM64. The package installs only the server, `tque-server`, in `/usr/bin`; take the client, `tque`, from the ZIP. It does not start the server; the second command starts it for you, now and whenever you sign in. To run the server from boot and after signing out, run `loginctl enable-linger` once.
 
 - To update, install the new package the same way, then run `systemctl --user daemon-reload` and `systemctl --user restart tque-server`. Until then the old server keeps running and refuses the new client (`VersionMismatch`).
-- To remove it, run `systemctl --user disable --now tque-server`, then `sudo apt remove tque`. The database and configuration are kept.
-- If you installed from the ZIP before, first stop that server with `systemctl --user disable --now tque-server`, and delete `~/.config/systemd/user/tque-server.service` and the executables in `~/.local/bin`. They would be used instead of the package.
+- To remove it, run `systemctl --user disable --now tque-server`, then `sudo apt remove tque-server`. The database and configuration are kept.
+- If you installed from the ZIP before, first stop that server with `systemctl --user disable --now tque-server`, and delete `~/.config/systemd/user/tque-server.service` and `~/.local/bin/tque-server`. They would be used instead of the package.
 
 Run the commands shown later without the `~/.local/bin/` path.
 

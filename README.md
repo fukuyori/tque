@@ -34,7 +34,7 @@ go vet ./...
 # macOS / Linux, with Go installed
 go test ./...
 go vet ./...
-bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)" ./.work/build
+bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)"
 ./.work/build/tque-$(go env GOOS)-$(go env GOARCH)
 ```
 
@@ -155,7 +155,7 @@ tque-1.1.0-linux-amd64.zip
 tque-1.1.0-linux-arm64.zip
 ```
 
-`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque.exe` on Windows or the client `tque`, the server `tque-server`, and the `service/` registration files on macOS/Linux (on Windows the server ships only in the installer), both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
+`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque` and the server `tque-server` (`.exe` on Windows), the `service/` registration files on macOS/Linux, both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
 
 In GitHub, open **Actions → test-and-package → a successful run → Artifacts**, then download the desired target. Each artifact includes the ZIP and its `.zip.sha256` checksum. The artifact download is a wrapper archive containing the named ZIP; extract that ZIP as well. Builds use the runner's temporary directory rather than placing bare executables in the repository's `dist` directory. A version-tag push also publishes a GitHub Release as described below. The workflow does not create tags or signed installers.
 
@@ -174,10 +174,11 @@ Workflow reference: [setup-go version-file support](https://github.com/actions/s
 The packaging script can also be tested in a Unix environment with Go and `zip` installed:
 
 ```sh
-bash scripts/package-zip.sh linux amd64 ./.work/packages
+bash scripts/build-release.sh linux amd64
+bash scripts/package-zip.sh linux amd64
 ```
 
-On Windows, `scripts/package-zip.ps1` builds the same client ZIP in PowerShell: `dist/tque-<version>-windows-<arch>.zip` and its `.zip.sha256` (change the folder with `-OutputDirectory`; an existing ZIP and `.zip.sha256` of the same name are replaced once the new ones are complete). With `-Sign`, the `tque.exe` in the ZIP is signed (`CODESIGN_CERT`). The working folder is removed at the end.
+On Windows, `scripts/package-zip.ps1` makes the same ZIP in PowerShell: `dist/tque-<version>-windows-<arch>.zip` and its `.zip.sha256` (change the folder with `-OutputDirectory`; an existing ZIP and `.zip.sha256` of the same name are replaced once the new ones are complete). With `-Sign`, the `tque.exe` and `tque-server.exe` in the ZIP are signed (`CODESIGN_CERT`). The working folder is removed at the end.
 
 ```powershell
 ./scripts/build-release.ps1 -Arch amd64
@@ -206,13 +207,13 @@ tque completion fish | source
 
 ## Other distribution scripts
 
-`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. It builds `tque` and `tque-server` (`tque.exe` and `tque-server.exe` on Windows) into `.work/build` by default, replacing earlier ones, and does not sign them. Run it before `build-installer.ps1` and `package-zip.ps1`: they package the executables in `.work/build` without building again, and with `-Sign` they sign the copies they package. They stop if the executable is missing, is for another CPU, or is older than `VERSION`. Run it again after changing or pulling the source. The Bash equivalent accepts OS, architecture, and output directory as positional arguments and names the files `tque-OS-ARCH` and `tque-server-OS-ARCH`. Executables go to `.work/build` by default and packages to `dist`; CI specifies a temporary output directory explicitly.
+`scripts/build-release.ps1` accepts `-OS windows|darwin|linux`, `-Arch amd64|arm64`, and `-OutputDirectory`. It builds `tque` and `tque-server` (`tque.exe` and `tque-server.exe` on Windows) into `.work/build` by default, replacing earlier ones, and does not sign them. Run it before `build-installer.ps1` and `package-zip.ps1`: they package the executables in `.work/build` without building again, and with `-Sign` they sign the copies they package. They stop if the executable is missing, is for another CPU, or is older than `VERSION`. Run it again after changing or pulling the source. The Bash equivalent, `build-release.sh`, accepts OS, architecture, and output directory as positional arguments and names the files `tque-OS-ARCH` and `tque-server-OS-ARCH`; run it in the same way before `package-zip.sh`, `package-deb.sh`, and `package-pkg.sh`. Executables go to `.work/build` by default and packages to `dist`; CI specifies a temporary output directory explicitly.
 
 Distribution includes the project's [LICENSE](LICENSE), with `Copyright (c) 2026 fukuyori`. Packaging scripts reject missing or unresolved licensing information.
 
 The [third-party module list](third-party-licenses/MODULES.txt) identifies the collected dependency versions. Original copyright notices and license texts are retained in the corresponding subdirectories. Package scripts collect these files again from the full module graph, including test/tool dependencies and licenses in subdirectories; this is broader than the modules linked into a particular executable.
 
-On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer is for the server PC and contains only `tque-server.exe` (`dist/tque-server-<version>-windows-<arch>-setup.exe`). With `-Sign`, it signs `tque-server.exe`, the installer, and the uninstaller. Clients use the ZIP made by `package-zip.ps1`. The server icon (Tq) is generated by `go run ./scripts/icon`; the committed `cmd/tque-server/tque.ico` is used by the tray and the installer, and `rsrc_windows_*.syso` links it into `tque-server.exe`, which Installed apps shows. Set `CODESIGN_CERT` to the subject name of a certificate in your certificate store; it is passed to `signtool /n`. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`.
+On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer is for the server PC and contains only `tque-server.exe` (`dist/tque-server-<version>-windows-<arch>-setup.exe`). With `-Sign`, it signs `tque-server.exe`, the installer, and the uninstaller. The client is in the ZIP made by `package-zip.ps1`. The server icon (Tq) is generated by `go run ./scripts/icon`; the committed `cmd/tque-server/tque.ico` is used by the tray and the installer, and `rsrc_windows_*.syso` links it into `tque-server.exe`, which Installed apps shows. Set `CODESIGN_CERT` to the subject name of a certificate in your certificate store; it is passed to `signtool /n`. SignTool is discovered in the Windows SDK (native architecture first, then x64) or on PATH. The default RFC3161 timestamp URL is `http://timestamp.sectigo.com`.
 
 ```powershell
 ./scripts/build-release.ps1
@@ -221,14 +222,16 @@ On Windows, `scripts/build-installer.ps1` uses Inno Setup. The installer is for 
 
 To select by a 40-digit SHA1 thumbprint instead, set `CODESIGN_CERT` to that thumbprint and add `-CertificateSelector Thumbprint`. The default selector is `SubjectName`; certificate files/PFX are not supported. Override SDK discovery or the timestamp service with `-SignToolPath` / `-TimestampUrl`. The default certificate store is CurrentUser; use `-MachineCertificateStore` for LocalMachine. Configuration, the server folder, and the database are retained on uninstall. See [Microsoft's SignTool options](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) for `/n` and `/sha1` selection.
 
-For macOS/Linux tar.gz packaging, use `bash scripts/package-release.sh OS ARCH`. It includes licenses and creates a SHA256 checksum. The executables in the ZIP and tar.gz are not signed with Developer ID or notarized.
+The executables in the macOS and Linux ZIPs are not signed with Developer ID or notarized.
 
-On Debian or Ubuntu, `bash scripts/package-deb.sh [amd64|arm64] [OUTPUT-DIR]` builds `tque_<version>_<arch>.deb` with the client, the server, and its systemd user unit. CI tests installing and removing it, and releases include it.
+On Debian or Ubuntu, `bash scripts/package-deb.sh [amd64|arm64] [OUTPUT-DIR]` (after `bash scripts/build-release.sh linux amd64|arm64`) makes `tque-server_<version>_<arch>.deb` with the server and its systemd user unit, without the client. CI tests installing and removing it, and releases include it.
 
 On macOS, `scripts/package-pkg.sh` builds the server installer `dist/tque-server-<version>-macos.pkg` for Apple silicon and Intel, signs it with Developer ID, submits it to Apple for notarization, and staples the ticket. It contains only `tque-server` and installs for the current user. Store the notarization credentials in the keychain once:
 
 ```sh
 xcrun notarytool store-credentials notarytool --apple-id APPLE-ID --team-id TEAM-ID
+bash scripts/build-release.sh darwin arm64
+bash scripts/build-release.sh darwin amd64
 bash scripts/package-pkg.sh
 ```
 
