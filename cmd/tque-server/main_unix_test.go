@@ -16,11 +16,11 @@ import (
 	"tque/internal/serverdir"
 )
 
-// testHome gives the server a private home. It is kept short because a
-// socket path is limited to about 100 bytes.
+// testHome gives the server a private home. It is in /tmp because a socket
+// path is limited to about 100 bytes and the macOS TMPDIR is long.
 func testHome(t *testing.T, conf string) string {
 	t.Helper()
-	home, err := os.MkdirTemp("", "tq")
+	home, err := os.MkdirTemp("/tmp", "tq")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,13 +53,18 @@ func cli(in string, args ...string) (int, string, string) {
 func startServer(t *testing.T) <-chan int {
 	t.Helper()
 	exit := make(chan int, 1)
-	go func() { exit <- run(nil, nil, io.Discard, io.Discard) }()
+	var errOut bytes.Buffer // read only after the server has exited
+	go func() { exit <- run(nil, nil, io.Discard, &errOut) }()
 	t.Cleanup(func() { cli("", "--quit") })
 	for range 100 {
 		if code, _, _ := cli("", "--status"); code == 0 {
 			return exit
 		}
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case code := <-exit:
+			t.Fatalf("the server exited with %d:\n%s", code, errOut.String())
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 	t.Fatal("the server did not start")
 	return nil
@@ -177,6 +182,14 @@ func TestUsedPort(t *testing.T) {
 	}
 	writeConf(t, home, `{"listen":"127.0.0.1:0"}`)
 	if code, _, e := cli("", "--restart"); code != 0 {
+		t.Fatal(code, e)
+	}
+}
+
+func TestLongSocketPath(t *testing.T) {
+	home := testHome(t, `{"listen":"127.0.0.1:0"}`)
+	t.Setenv("HOME", filepath.Join(home, strings.Repeat("x", 100)))
+	if code, _, e := cli(""); code != 1 || !strings.Contains(e, "too long") {
 		t.Fatal(code, e)
 	}
 }

@@ -75,6 +75,10 @@ func isRunning(dir string) (bool, error) {
 // server folder, which only this user can enter.
 func listenControl(dir string) (net.Listener, error) {
 	p := socketPath(dir)
+	// The system reports only "invalid argument" for a path that is too long.
+	if limit := len(unix.RawSockaddrUnix{}.Path) - 1; len(p) > limit {
+		return nil, fmt.Errorf("%s: the path is longer than %d bytes; the home folder's path is too long", p, limit)
+	}
 	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
