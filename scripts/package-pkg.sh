@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Builds the macOS installer of the server, dist/tque-server-<version>-macos.pkg
-# (arm64 and x86_64), signs it with Developer ID, has it notarized by Apple and
-# staples the ticket. Runs on macOS only. Build both executables first:
-#   bash scripts/build-release.sh darwin arm64
-#   bash scripts/build-release.sh darwin amd64
+# for Apple silicon, signs it with Developer ID, has it notarized by Apple and
+# staples the ticket. Runs on macOS only. Build first:
+#   bash scripts/build-release.sh
 #
 # Usage: bash scripts/package-pkg.sh [options]
 #   --skip-notarize   sign, but do not submit to Apple
@@ -37,7 +36,7 @@ while [[ $# -gt 0 ]]; do
 done
 [[ "$out" = /* ]] || out="$caller_dir/$out"
 [[ "$(uname -s)" == Darwin ]] || die 'this script runs on macOS only'
-for tool in go lipo codesign pkgbuild productbuild pkgutil security xcrun; do
+for tool in go codesign pkgbuild productbuild pkgutil security xcrun; do
     command -v "$tool" >/dev/null || die "$tool not found"
 done
 version=$(tr -d '\r\n' < VERSION)
@@ -45,8 +44,7 @@ version=$(tr -d '\r\n' < VERSION)
 [[ -s LICENSE ]] && ! grep -Fq '{{COPYRIGHT_HOLDER}}' LICENSE || die 'LICENSE is missing or unresolved'
 
 . scripts/built-binary.sh
-arm64=$(built_binary tque-server darwin arm64)
-amd64=$(built_binary tque-server darwin amd64)
+server=$(built_binary tque-server darwin arm64)
 
 # The only valid identity of a kind; more than one must be chosen explicitly.
 # One certificate held in several keychains is listed several times.
@@ -76,9 +74,8 @@ trap 'rm -rf "$work"' EXIT
 root="$work/root"
 mkdir -p "$root/docs" "$work/resources"
 
-bash scripts/collect-licenses.sh "$root/third-party-licenses/arm64" "$arm64" darwin arm64
-bash scripts/collect-licenses.sh "$root/third-party-licenses/amd64" "$amd64" darwin amd64
-lipo -create "$arm64" "$amd64" -output "$root/tque-server"
+bash scripts/collect-licenses.sh "$root/third-party-licenses" "$server" darwin arm64
+cp "$server" "$root/tque-server"
 chmod 755 "$root/tque-server"
 if [[ $sign == 1 ]]; then
     codesign --force --timestamp --options runtime --identifier "$label" --sign "$app_id" "$root/tque-server"
@@ -106,7 +103,7 @@ cat > "$work/distribution.xml" <<X
 <installer-gui-script minSpecVersion="2">
     <title>tque server $version</title>
     <license file="LICENSE.txt"/>
-    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
     <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
     <volume-check><allowed-os-versions><os-version min="$min_macos"/></allowed-os-versions></volume-check>
     <choices-outline><line choice="default"><line choice="server"/></line></choices-outline>

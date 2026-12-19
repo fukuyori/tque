@@ -12,6 +12,8 @@ assets=()
 names=()
 for target_arch in amd64 arm64; do
     for target_os in windows darwin linux; do
+        # macOS is supported on Apple silicon only.
+        [[ "$target_os/$target_arch" != darwin/amd64 ]] || continue
         names+=("tque-$version-$target_os-$target_arch.zip")
     done
     names+=("tque-server_${version}_$target_arch.deb")

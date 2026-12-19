@@ -464,7 +464,7 @@ API用の型とエラー形式（決定）:
 - トレイは作らず、画面のない常駐プロセスとする。`fyne.io/systray` はmacOSでcgoを必要とし、`CGO_ENABLED=0` のクロスビルドと両立しないこと、Linuxのサーバーには画面がない場合があることによる。
 - 自動起動はOSの仕組みに任せる。systemdのユーザーユニットとlaunchdのエージェントのファイルを `service/` に置き、macOS・LinuxのZIPに `tque-server` と一緒に含める。登録は利用者が行う。
 - Debian・Ubuntuには、`tque-server` だけを `/usr/bin` に入れるdebも用意する（`scripts/package-deb.sh`）。WindowsとmacOSのインストーラーと同じく、クライアントは含めずZIPで配布する（2026-12-19）。サーバーは利用者ごとに動くので、ユーザーユニットは入れるだけにし、有効にするのは利用者とする。debの処理からは各ユーザーのサーバーを確実に操作できないため、更新後の再起動も利用者が行う。
-- macOSには、サーバーだけを含むpkgも用意する（`scripts/package-pkg.sh`。Developer IDで署名し、Appleの公証を受ける）。サーバーはユーザーごとに動くため、Windowsと同じく現在のユーザーのホームにだけ入れ、管理者権限を求めない。
+- macOSには、サーバーだけを含むpkgも用意する（Appleシリコン用。Intelは2026-12-19に対象外とした。`scripts/package-pkg.sh`。Developer IDで署名し、Appleの公証を受ける）。サーバーはユーザーごとに動くため、Windowsと同じく現在のユーザーのホームにだけ入れ、管理者権限を求めない。
   - 実体は `~/.local/lib/tque-server/` に置く。`~/.local/bin` のリンクとlaunchdの登録ファイルは、既存のフォルダのアクセス権を変えないよう、pkgの中身に含めず `postinstall` で作る。
   - `preinstall` は `--quit` でサーバーを終了し、終了できなければインストールを中止する。pkgには削除の仕組みがないため `uninstall.sh` を同梱する。
 - 操作は `tque-server` のオプション（`--status`・`--restart`・`--backup`・`--show-connection`・`--renew-token`・`--quit`）で行う。§8.4と同じく、クライアントの `tque` とAPIには置かない。「DBを閉じたまま常駐する」状態への操作は作らず、停止は `--quit`（プロセスの終了）とする。

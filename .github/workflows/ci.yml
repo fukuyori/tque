@@ -80,8 +80,7 @@ jobs:
       - name: Build and test the unsigned server package (macOS)
         if: runner.os == 'macOS'
         run: |
-          bash scripts/build-release.sh darwin arm64
-          bash scripts/build-release.sh darwin amd64
+          bash scripts/build-release.sh
           bash scripts/package-pkg.sh --unsigned --output "$RUNNER_TEMP/pkg"
           bash scripts/test-pkg.sh "$RUNNER_TEMP/pkg/tque-server-$(cat VERSION)-macos-unsigned.pkg"
   package:
@@ -92,6 +91,9 @@ jobs:
       matrix:
         target: [windows, darwin, linux]
         arch: [amd64, arm64]
+        exclude: # macOS is supported on Apple silicon only
+          - target: darwin
+            arch: amd64
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5

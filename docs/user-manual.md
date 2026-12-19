@@ -23,7 +23,7 @@ Version 1.0.0 changed how data is stored. Data from 0.9 and earlier is not carri
 
 ## Starting tque
 
-Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin`. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server `tque-server` also runs on all three. The ZIP for every OS contains both `tque` and `tque-server`. The installers are for the server PC and do not contain `tque`; on the server PC too, use `tque` from the ZIP. On Windows, install the server with the installer: `tque-server.exe` from the ZIP can be run directly, but does not start at sign-in. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
+Use an executable built for your operating system and CPU. `amd64` means x64; `arm64` means ARM64. macOS builds use the OS name `darwin` and run on Apple silicon (`arm64`) only, not on Intel Macs. Windows targets Windows 11; the installer requires build 22000 or later and does not install on Windows 10. Running tque does not require Go or an external database. The server `tque-server` also runs on all three. The ZIP for every OS contains both `tque` and `tque-server`. The installers are for the server PC and do not contain `tque`; on the server PC too, use `tque` from the ZIP. On Windows, install the server with the installer: `tque-server.exe` from the ZIP can be run directly, but does not start at sign-in. See the [README](../README.md) for builds and ZIP artifacts, and the [verification record (Japanese)](https://github.com/fukuyori/tque/blob/HEAD/docs/implementation-status.md) for platform coverage.
 
 After extracting a ZIP, open a terminal in the directory containing the executable.
 
@@ -408,6 +408,7 @@ Server PC (Windows / macOS / Linux)          ├─ tque-server ── SQLite (d
 
 - There is one fixed server. `tque-server` on the server PC performs all reads and writes.
 - Data is stored in an SQLite database on the server PC's local disk, never in a synchronized folder such as Dropbox.
+- The server runs for one OS account, not for the whole PC, and uses the database, configuration, and token of that account. Run it under one account on one PC, and connect to it from other PCs and other accounts. Servers under two accounts of the same PC hold separate tasks, and their default ports collide, so one of them needs another `listen`.
 - Other PCs cannot connect while nobody is signed in on the server PC (for example right after a restart) or after signing out. On Linux, lingering removes this limit (see below).
 - Use the same tque version on every PC. The server refuses requests from a different version (`VersionMismatch`).
 
@@ -442,9 +443,12 @@ On macOS and Linux the server has no tray icon. It runs in the background and is
 ```sh
 sudo apt install ./tque-server_<version>_amd64.deb
 systemctl --user enable --now tque-server
+loginctl enable-linger
 ```
 
-Use the `arm64` file on ARM64. The package installs only the server, `tque-server`, in `/usr/bin`; take the client, `tque`, from the ZIP. It does not start the server; the second command starts it for you, now and whenever you sign in. To run the server from boot and after signing out, run `loginctl enable-linger` once.
+**Without the third command the server does not start until that account logs in, and stops when it logs out.** With it, the server starts when the PC starts, without a login, and keeps running after logout. Always run it on a server that other PCs use. `loginctl show-user "$USER" -p Linger` prints `Linger=yes` when it is on; `loginctl disable-linger` turns it off.
+
+Use the `arm64` file on ARM64. The package installs only the server, `tque-server`, in `/usr/bin`; take the client, `tque`, from the ZIP. It does not start the server; run the second and third commands once, without `sudo`, as the account that will run the server.
 
 - To update, install the new package the same way, then run `systemctl --user daemon-reload` and `systemctl --user restart tque-server`. Until then the old server keeps running and refuses the new client (`VersionMismatch`).
 - To remove it, run `systemctl --user disable --now tque-server`, then `sudo apt remove tque-server`. The database and configuration are kept.
@@ -454,7 +458,7 @@ Run the commands shown later without the `~/.local/bin/` path.
 
 #### macOS: the installer
 
-Open `tque-server-<version>-macos.pkg` (Apple silicon and Intel, macOS 13 or later) and follow the steps. It installs for the current user only and needs no administrator rights. The server starts at once and at every login, and is restarted after a failure.
+Open `tque-server-<version>-macos.pkg` (Apple silicon, macOS 13 or later) and follow the steps. It installs for the current user only and needs no administrator rights. The server starts at once and at every login, and is restarted after a failure.
 
 - The server is installed in `~/.local/lib/tque-server`, with a link at `~/.local/bin/tque-server`. PATH is not changed.
 - The installer does not contain the client `tque`. Use the one from the ZIP of the same version.
@@ -483,7 +487,7 @@ Check the server with `~/.local/bin/tque-server --status`. If it did not start, 
    systemctl --user enable --now tque-server
    ```
 
-   By default the server runs only while you are signed in. To run it from boot and after signing out, run `loginctl enable-linger` once.
+   **As it is, the server does not start until you log in, and stops when you log out.** To start it when the PC starts, without a login, and keep it running after logout, run `loginctl enable-linger` once. Always do so on a server that other PCs use.
 
    macOS (launchd). The server runs while you are logged in:
 

@@ -17,6 +17,7 @@
 - macOS・Linuxのサーバーのフォルダと `db_dir` の既定を、macOSは `~/Library/Application Support/tque/`、Linuxは `~/.local/share/tque/` の下とした。
 - Windowsのトレイのメニューとツールチップに、サーバーのバージョンを表示する。`tque-server.exe --version` は、実行ファイルのバージョンをメッセージボックスで表示する。
 - 配布物の作成スクリプトは、`build-release` が `.work/build` に作った実行ファイルを使い、ビルドし直さないようにした。
+- macOSのIntel（amd64）への対応を終了した。macOSの配布物はAppleシリコン（arm64）用だけになる。
 - ZIPと内容が重なるtar.gzを廃止し、`scripts/package-release.sh` を削除した。
 - WindowsのZIPにも `tque-server.exe` とその依存ライセンスを入れた。どのOSのZIPにも、クライアントとサーバーの両方が入る。
 - 開始時のバックアップを、待受ポートを確保した後に作成する。ポートの競合で開始に失敗したときは作成しないため、古い世代を押し出さない。

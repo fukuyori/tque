@@ -9,6 +9,7 @@ param(
     [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
+if ($OS -eq 'darwin' -and $Arch -eq 'amd64') { throw 'macOS on Intel is not supported; use -Arch arm64.' }
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repo '.work/build' }
 $OutputDirectory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputDirectory)

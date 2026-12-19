@@ -661,7 +661,7 @@ CODESIGN_CERTの値の形式、署名ツール、タイムスタンプ先、既�
 | OS | 対象CPU（GOOS/GOARCH） | 実行・配布の受入 |
 | --- | --- | --- |
 | Windows | windows/amd64、windows/arm64 | Windows 11上のCLI/TUI、Windows Terminal、署名対応Inno Setup。従来コンソールは追加確認 |
-| macOS | darwin/amd64、darwin/arm64 | Intel/Apple SiliconそれぞれのCLI/TUI、Terminal.app、配布アーカイブからの起動 |
+| macOS | darwin/arm64（Intelのdarwin/amd64は2026-12-19に対象外とした） | Apple SiliconのCLI/TUI、Terminal.app、配布アーカイブからの起動 |
 | Linux | linux/amd64、linux/arm64 | 各CPUのCLI/TUI、UTF-8端末、配布アーカイブからの起動 |
 
 CPU範囲は設計上の対象であり、現在動作確認済みという意味ではない。macOSの最低OS版、Linuxの検証ディストリビューション・最低カーネル・動的ライブラリ要件は、採用Go/依存と実行検証から配布前に具体的な値を記録する。Linuxの全ディストリビューションへの無条件な互換性や、Intel版をApple Siliconで実行しただけのarm64対応を主張しない。

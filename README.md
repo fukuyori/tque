@@ -128,6 +128,7 @@ Each change is saved individually. Update keys pressed during a save are ignored
 tque 1.1.0 keeps tasks in an SQLite database managed by `tque-server` on one PC running Windows, macOS, or Linux. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
 
 - The Windows installer is for the server only. Use it on the server PC to install `tque-server.exe`. The server starts at logon (an installer option, checked by default) and lives in the notification area (start, stop, restart, back up now, show connection details, renew token, quit).
+- **On Linux the server does not start until you log in, by default.** To run it from boot without a login, run `loginctl enable-linger` once as the account that runs the server.
 - On macOS and Linux, `tque-server` is in the ZIP, in the deb package for Debian and Ubuntu, and in the macOS server installer. It runs without a tray icon, started by systemd or launchd with the files in `service/`, and is controlled with `--status`, `--restart`, `--backup`, `--show-connection`, `--renew-token`, and `--quit`.
 - On a PC where 0.9 or earlier was installed with the Windows installer, uninstall the old tque from Windows Settings → Apps → Installed apps before using 1.0.0 or later. The old uninstaller removes the old `tque.exe` and the PATH entry it added. It does not delete the data folder of 0.9 and earlier, so you can still run `tque import` afterwards.
 - The client `tque` is the executable from the ZIP on every PC, including the server PC, and has the same features everywhere. Clients on the server PC need no configuration.
@@ -142,20 +143,19 @@ See the [manual](docs/user-manual.md#server-and-connection-setup) for configurat
 
 ## GitHub Actions ZIP builds
 
-The `test-and-package` workflow runs on branch pushes, `v*` tag pushes, pull requests, and manual dispatch. It validates `VERSION`, tests on Windows, macOS, and Linux, then builds ZIPs for six OS/architecture combinations on Ubuntu.
+The `test-and-package` workflow runs on branch pushes, `v*` tag pushes, pull requests, and manual dispatch. It validates `VERSION`, tests on Windows, macOS, and Linux, then builds ZIPs for five OS/architecture combinations on Ubuntu.
 
 ZIP names use the version in `VERSION`:
 
 ```text
 tque-1.1.0-windows-amd64.zip
 tque-1.1.0-windows-arm64.zip
-tque-1.1.0-darwin-amd64.zip
 tque-1.1.0-darwin-arm64.zip
 tque-1.1.0-linux-amd64.zip
 tque-1.1.0-linux-arm64.zip
 ```
 
-`darwin` means macOS. Each ZIP contains a directory with the same base name, containing the client `tque` and the server `tque-server` (`.exe` on Windows), the `service/` registration files on macOS/Linux, both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
+`darwin` means macOS, which is supported on Apple silicon (arm64) only. Each ZIP contains a directory with the same base name, containing the client `tque` and the server `tque-server` (`.exe` on Windows), the `service/` registration files on macOS/Linux, both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
 
 In GitHub, open **Actions → test-and-package → a successful run → Artifacts**, then download the desired target. Each artifact includes the ZIP and its `.zip.sha256` checksum. The artifact download is a wrapper archive containing the named ZIP; extract that ZIP as well. Builds use the runner's temporary directory rather than placing bare executables in the repository's `dist` directory. A version-tag push also publishes a GitHub Release as described below. The workflow does not create tags or signed installers.
 
@@ -163,7 +163,7 @@ In GitHub, open **Actions → test-and-package → a successful run → Artifact
 
 Push a tag named exactly as the contents of `VERSION`, such as `1.1.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
 
-After all three OS test jobs and all six packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 1.1.0` with automatically generated notes. The assets are six ZIP files, two deb packages (Linux amd64 and arm64), and a `.sha256` file for each; download them directly from the repository's Releases page. These are application binaries, not signed installers.
+After all three OS test jobs and all five packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 1.1.0` with automatically generated notes. The assets are five ZIP files, two deb packages (Linux amd64 and arm64), and a `.sha256` file for each; download them directly from the repository's Releases page. These are application binaries, not signed installers.
 
 Only a **tag push** publishes a release. Branch pushes, pull requests, and manual workflow dispatch only build artifacts. The release job alone receives `contents: write` through the built-in `GITHUB_TOKEN`; no personal access token is needed. An existing release is not overwritten on reruns. If uploading fails, inspect the existing release/draft and assets before retrying. Tag creation and pushing remain explicit maintainer actions. See [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
 
@@ -226,12 +226,11 @@ The executables in the macOS and Linux ZIPs are not signed with Developer ID or 
 
 On Debian or Ubuntu, `bash scripts/package-deb.sh [amd64|arm64] [OUTPUT-DIR]` (after `bash scripts/build-release.sh linux amd64|arm64`) makes `tque-server_<version>_<arch>.deb` with the server and its systemd user unit, without the client. CI tests installing and removing it, and releases include it.
 
-On macOS, `scripts/package-pkg.sh` builds the server installer `dist/tque-server-<version>-macos.pkg` for Apple silicon and Intel, signs it with Developer ID, submits it to Apple for notarization, and staples the ticket. It contains only `tque-server` and installs for the current user. Store the notarization credentials in the keychain once:
+On macOS, `scripts/package-pkg.sh` builds the server installer `dist/tque-server-<version>-macos.pkg` for Apple silicon, signs it with Developer ID, submits it to Apple for notarization, and staples the ticket. It contains only `tque-server` and installs for the current user. Store the notarization credentials in the keychain once:
 
 ```sh
 xcrun notarytool store-credentials notarytool --apple-id APPLE-ID --team-id TEAM-ID
-bash scripts/build-release.sh darwin arm64
-bash scripts/build-release.sh darwin amd64
+bash scripts/build-release.sh
 bash scripts/package-pkg.sh
 ```
 
