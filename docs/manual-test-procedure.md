@@ -38,6 +38,7 @@
    - `%LOCALAPPDATA%\Programs\tque\` に `tque-server.exe`・文書・`third-party-licenses\` があり、`tque.exe` はない。
    - 途中に「Start the tque server at logon」が、完了画面に「Start the tque server now」が出て、どちらも既定でオンになっている（両方オンのまま進める）。
    - インストール後、通知領域にtqueのアイコンが出る。
+   - アイコンを右クリックすると、メニューの一番上に「tque server 1.1.0」と出る。
    - レジストリ `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` に値 `tque-server` がある。
    - ユーザーのPATHが変わっていない。
    - `%LOCALAPPDATA%\tque\server\` に `token`・`server.crt`・`server.key`・`server-state.json`・`server.log` が、`%LOCALAPPDATA%\tque\db\` に `tque.db` と `backup\`（開始時のバックアップ1件）がある。

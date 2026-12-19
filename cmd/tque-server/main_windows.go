@@ -83,7 +83,13 @@ func runQuit(sid string) int {
 // main runs the tray. The server is started at logon from the HKCU Run key (§9).
 func main() {
 	quit := flag.Bool("quit", false, "(installer) stop the running server and wait for it to exit")
+	showVersion := flag.Bool("version", false, "show the version of this file")
 	flag.Parse()
+	if *showVersion {
+		// A message box, because this program has no console.
+		windows.MessageBox(0, ptr(serverName()), ptr("tque server"), windows.MB_OK|windows.MB_ICONINFORMATION)
+		return
+	}
 	sid, err := userSID()
 	if err != nil {
 		fatal(err)

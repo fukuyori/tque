@@ -37,9 +37,13 @@ type tray struct {
 	note       string
 }
 
+// serverName is the name shown in the tray, with the version.
+func serverName() string { return "tque server " + strings.TrimSpace(version) }
+
 func (t *tray) ready() {
 	systray.SetIcon(icon())
-	systray.SetTooltip("tque server")
+	systray.SetTooltip(serverName())
+	systray.AddMenuItem(serverName(), "サーバーのバージョン。クライアントも同じバージョンにします").Disable()
 	t.status = systray.AddMenuItem("状態: 停止済み", "現在の状態と待受アドレス")
 	t.status.Disable()
 	systray.AddSeparator()
@@ -196,7 +200,7 @@ func (t *tray) refresh() {
 		}
 	}
 	t.status.SetTitle(label)
-	tip := "tque server: " + s.State.Label()
+	tip := serverName() + ": " + s.State.Label()
 	if s.Err != nil {
 		tip += "\n" + s.Err.Error()
 	}

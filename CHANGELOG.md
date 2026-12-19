@@ -15,6 +15,7 @@
 ### 変更
 
 - macOS・Linuxのサーバーのフォルダと `db_dir` の既定を、macOSは `~/Library/Application Support/tque/`、Linuxは `~/.local/share/tque/` の下とした。
+- Windowsのトレイのメニューとツールチップに、サーバーのバージョンを表示する。`tque-server.exe --version` は、実行ファイルのバージョンをメッセージボックスで表示する。
 - 開始時のバックアップを、待受ポートを確保した後に作成する。ポートの競合で開始に失敗したときは作成しないため、古い世代を押し出さない。
 - macOSで、DBの書き込みをディスクまで書き出す設定（`fullfsync`）を有効にした。
 

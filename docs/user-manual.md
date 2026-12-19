@@ -419,6 +419,7 @@ Server PC (Windows / macOS / Linux)          ├─ tque-server ── SQLite (d
 
 | Menu item | Action |
 | --- | --- |
+| tque server <version> | The version of the server. Also shown when you point at the icon |
 | 状態 (status) | Shows the state (開始中 starting, 稼働中 running, 停止中 stopping, 停止済み stopped, 失敗 failed) and listening addresses |
 | 開始 (start) | Opens the database and starts listening |
 | 停止 (stop) | Stops accepting requests, waits for work in progress, then closes the database. The icon stays |
@@ -427,6 +428,8 @@ Server PC (Windows / macOS / Linux)          ├─ tque-server ── SQLite (d
 | 接続情報を表示 (show connection details) | Shows the token and fingerprint |
 | トークンを再発行 (renew token) | Renews the token after confirmation |
 | 終了 (quit) | Stops the server and removes the icon |
+
+`tque-server.exe --version` shows the version of the file in a message box, without starting or stopping a server. The tray shows the version of the running server.
 
 Stopping waits up to 30 seconds. If work is still running, the state becomes 失敗 with “DBは開いたまま。置き換え不可” (database still open; do not replace it). It changes to 停止済み by itself when the work finishes.
 
