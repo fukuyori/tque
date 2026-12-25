@@ -26,7 +26,7 @@ sudo apt-get install -y "$deb"
 ! tque-server --status # the installation does not start it
 systemctl --user enable --now tque-server
 wait_running
-"$client" new 'deb test'
+"$client" newproject 'deb test'
 
 systemctl --user reload tque-server
 wait_running

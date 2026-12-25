@@ -13,20 +13,21 @@ import (
 
 func TestCreateCommands(t *testing.T) {
 	h := t.TempDir()
-	if out, err := run(h, "new", "Root"); err != nil || !strings.Contains(out, "Created task #1: Root") {
+	if out, err := run(h, "newproject", "Root"); err != nil || !strings.Contains(out, "[+] Created new project #1: Root\n") {
 		t.Fatal(out, err)
 	}
-	for _, op := range []string{"new", "add"} {
+	for _, op := range []string{"newproject", "add"} {
 		args := []string{op, op, "-s", "today", "-d", "+3d", "-p", "20", "-n", "memo"}
-		if op == "new" { args = append(args,"--dep","1") }
+		if op == "newproject" { args = append(args,"--dep","1") }
 		if op == "add" {
 			args = append(args, "--parent", "1")
 		}
-		if out, err := run(h, args...); err != nil {
+		out, err := run(h, args...)
+		if err != nil || strings.Contains(out, "Created new project #") != (op == "newproject") || strings.Contains(out, "Created task #") != (op == "add") {
 			t.Fatal(out, err)
 		}
 	}
-	for _, tc := range []struct{ op, flag string }{{"new", "--note-file"}, {"add", "--note-file"}} {
+	for _, tc := range []struct{ op, flag string }{{"newproject", "--note-file"}, {"add", "--note-file"}} {
 		args := []string{tc.op, "From input", tc.flag, "-"}
 		if tc.op == "add" {
 			args = append(args, "--parent", "1")
@@ -39,7 +40,7 @@ func TestCreateCommands(t *testing.T) {
 	if err := os.WriteFile(file, []byte("file memo"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(h, "new", "From file", "--note-file", file); err != nil {
+	if out, err := run(h, "newproject", "From file", "--note-file", file); err != nil {
 		t.Fatal(out, err)
 	}
 	for _, tc := range []struct {
@@ -73,7 +74,7 @@ func TestCreateCommands(t *testing.T) {
 		{[]string{"add", "Invalid", "--parent", "0"}, 2},
 		{[]string{"add", "Invalid", "--parent", ""}, 2},
 		{[]string{"add", "Missing parent", "--parent", "999"}, 1},
-		{[]string{"new", "Invalid", "--parent", "1"}, 2},
+		{[]string{"newproject", "Invalid", "--parent", "1"}, 2},
 	} {
 		if out, err := run(h, tc.args...); ExitCode(err) != tc.code {
 			t.Fatal(tc.args, out, err)
@@ -93,7 +94,7 @@ func TestCreateUsageBeforeIO(t *testing.T) {
 		c.SetIn(rejectCreateInput{t})
 		c.SetArgs(args)
 		err := c.ExecuteContext(context.Background())
-		if ExitCode(err) != 2 || !strings.Contains(err.Error(), "new") || !strings.Contains(err.Error(), "--parent") {
+		if ExitCode(err) != 2 || !strings.Contains(err.Error(), "newproject") || !strings.Contains(err.Error(), "--parent") {
 			t.Fatal(args, err)
 		}
 	}
@@ -107,7 +108,7 @@ func (r rejectCreateInput) Read([]byte) (int, error) {
 }
 
 func TestCreateHelp(t *testing.T) {
-	for _, op := range []string{"new", "add"} {
+	for _, op := range []string{"newproject", "add"} {
 		c := New(Options{Connect: testConnect, Home: func() (string, error) {
 			t.Fatal("help must not load configuration")
 			return "", nil

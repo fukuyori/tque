@@ -2,7 +2,7 @@
 
 [English](user-manual.md) | [日本語](user-manual.ja.md)
 
-Applies to tque 1.1.0.
+Applies to tque 1.2.0.
 
 tque is a terminal task manager. Use commands through its CLI or operate a task list with the keyboard through its TUI. Both connect to a server (`tque-server`) running on one PC (Windows, macOS, or Linux) and use the data it manages, so several PCs can share the same tasks. A single PC also runs the server locally. This manual is in English; it does not change the language of messages displayed by the application.
 
@@ -46,7 +46,7 @@ tque
 tque --tui
 tque --help
 tque --version
-tque new --help
+tque newproject --help
 tque add --help
 ```
 
@@ -59,9 +59,9 @@ No arguments, or `--tui`, opens the TUI. An interactive terminal is required. Do
 ### In the TUI
 
 1. Start `tque`.
-2. Press `a`, type `Prepare a document`, and press Enter.
+2. Press `A` (Shift+A), type `Prepare a document`, and press Enter.
 3. Select the new task, press `d`, enter `+7d`, and press Enter to save its due date.
-4. Press uppercase `A`, type `Plan the outline`, and press Enter to create a child task.
+4. Press `a`, type `Plan the outline`, and press Enter to create a child task.
 5. Select the child and press Space to complete it.
 6. Press Enter to open full details, Esc to return, and `q` to quit.
 
@@ -72,7 +72,7 @@ Each confirmed change is saved immediately. There is no separate save-on-exit ac
 This example starts with an empty server. With existing data, use the actual IDs returned by creation.
 
 ```text
-tque new "Prepare a document" --due +7d
+tque newproject "Prepare a document" --due +7d
 tque add "Writing work" --parent 1
 tque add "Plan the outline" --parent 2
 tque add "Write the text" --parent 2 --dep 3
@@ -134,8 +134,8 @@ The layout is designed around 80 columns by 24 rows. Narrower or shorter termina
 | Left | Collapse an expanded parent; otherwise move to its parent |
 | Right | Expand a collapsed parent; otherwise move to a displayed child |
 | Enter | Open full details of the selected task |
-| a | Add a task without a parent |
-| A | Add a child of the selected task |
+| a | Add a child of the selected task |
+| A | Add a task without a parent |
 | e | Edit title |
 | i | Renumber the selected task |
 | s / d | Edit start / due date |
@@ -199,7 +199,7 @@ tque --root 12
 - The root and all of its descendants start expanded. You can still collapse and expand them with Left and Right.
 - With `--collapse-done`, every completed task (including the root) starts with its children collapsed, for example `tque --root Blog --collapse-done`. If the root is completed, only the root is shown. This applies only at startup. `--collapse-done` requires `--root`.
 - If several tasks match, a selection screen lists each candidate with its ID, status, path, and progress. Enter opens the selected task, Esc opens the whole tree, and `q` quits. If nothing matches, the TUI does not start.
-- `a` adds a child of the root. Left on the root collapses it but does not move above it. The root follows renumbering. If the root is deleted, the TUI returns to the whole tree and says so.
+- `A` adds a child of the root; `a` still adds a child of the selected task. Left on the root collapses it but does not move above it. The root follows renumbering. If the root is deleted, the TUI returns to the whole tree and says so.
 - Search, filters, and sorting apply within the root. The root cannot be changed inside the TUI; restart with another value.
 
 ### Concurrent use
@@ -218,7 +218,7 @@ When the server cannot be reached, the header shows “接続断” (disconnecte
 
 | Command | Purpose |
 | --- | --- |
-| tque new "Title" | Create a top-level task |
+| tque newproject "Title" | Create a top-level task |
 | tque add "Title" --parent ID | Create a child of the specified task |
 | tque edit ID attribute-options | Change specified attributes |
 | tque done ID | Complete a task |
@@ -254,7 +254,7 @@ Other people working on other PCs are not told that numbers changed. Tell them i
 
 ### Add and edit options
 
-Use `new` to create a top-level task. Use `add --parent ID` to create a child; the parent is required. `new` accepts the same creation attribute options except `--parent`. Replace previous parentless calls to `tque add "Title"` with `tque new "Title"`. Omitting `--parent ID` from `add` is a usage error (exit code 2).
+Use `newproject` to create a top-level task. Use `add --parent ID` to create a child; the parent is required. `newproject` accepts the same creation attribute options except `--parent`. Replace previous parentless calls to `tque add "Title"` with `tque newproject "Title"`. Omitting `--parent ID` from `add` is a usage error (exit code 2).
 
 | Option | Value |
 | --- | --- |
@@ -262,13 +262,13 @@ Use `new` to create a top-level task. Use `add --parent ID` to create a child; t
 | -s, --start | Start date |
 | -d, --due | Due date |
 | -p, --progress | 0–100 or auto |
-| --parent | Parent task ID; required for `add`, unavailable for `new` |
+| --parent | Parent task ID; required for `add`, unavailable for `newproject` |
 | --dep | Dependency IDs; comma-separated and repeatable |
 | -n, --note | Note |
 | --note-file | UTF-8 file to read the note from; `-` reads standard input |
 
 ```text
-tque new "Check behavior" --start today --due +3d -p 20
+tque newproject "Check behavior" --start today --due +3d -p 20
 tque edit 3 --title "Write the first draft" --start today --due +5d
 tque edit 3 --dep 2,4 --dep 5
 tque edit 3 --dep none --start none --due none
@@ -276,7 +276,7 @@ tque edit 3 --dep none --start none --due none
 
 Omitted attributes remain unchanged during `edit`. Editing dependencies replaces the entire list rather than appending to it. The dependency example sets IDs 2, 4, and 5; they must exist.
 
-Use `none` to clear dependencies, start date, due date, or note with `edit` only. When creating a task with `new` or `add`, omit unwanted optional attributes; `add` always requires `--parent`. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
+Use `none` to clear dependencies, start date, due date, or note with `edit` only. When creating a task with `newproject` or `add`, omit unwanted optional attributes; `add` always requires `--parent`. If one attribute in a multi-attribute edit is invalid, none of the changes are saved.
 
 Titles must contain 1–200 Unicode code points after trimming surrounding whitespace. Control characters, including tabs and newlines, are rejected. Quote titles that contain spaces.
 
@@ -285,7 +285,7 @@ Titles must contain 1–200 Unicode code points after trimming surrounding white
 Each task can hold a note of multi-line text.
 
 ```text
-tque new "Research" --note "A one-line note"
+tque newproject "Research" --note "A one-line note"
 tque edit 3 --note-file memo.txt
 Get-Content memo.txt -Raw | tque edit 3 --note-file -
 tque show 3
@@ -351,7 +351,7 @@ Do not combine `--tree` with `--json`, or `--ready` with `--blocked`. JSON is a 
 
 ### Results and exit codes
 
-`Created task #number` identifies the newly assigned ID. `Unchanged task` means there was no change. An empty text list displays `対象なし` (no matches); JSON returns `[]`. Errors go to standard error.
+`newproject` prints `Created new project #number` and `add` prints `Created task #number`; the number is the newly assigned ID. `Unchanged task` means there was no change. An empty text list displays `対象なし` (no matches); JSON returns `[]`. Errors go to standard error.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -374,7 +374,7 @@ With exit code 3 the error shows a request ID. Check it with `tque request REQUE
 | 確認不能 (unverifiable) | The server database was restored from a backup since then; check the list |
 | 期限切れ (expired) | The result of a request older than seven days was deleted; check the list |
 
-Do not automatically repeat `new` or `add` on every nonzero exit; that can create duplicates.
+Do not automatically repeat `newproject` or `add` on every nonzero exit; that can create duplicates.
 
 ## Hierarchy, dependencies, and progress
 
@@ -661,7 +661,7 @@ Data from 0.9 and earlier (`tasks.json` and `tasks/`) is imported into an empty 
 1. Quit the old tque on every PC.
 2. On each PC that ever changed the old data, start the old tque once and quit it, so it finishes any interrupted save recorded on that PC.
 3. Confirm that synchronization (for example Dropbox) has finished on every PC.
-4. Update every PC to 1.1.0 and prepare the server.
+4. Update every PC to 1.2.0 and prepare the server.
 5. If the server is running and has ever been written to (for example during a test), choose 停止 (stop) in the tray, rename `tque.db` in `db_dir`, then choose 開始 (start). On macOS / Linux, use `tque-server --quit`, rename the file, and start the server again. A new empty database is created.
 6. Make sure the server is running; the import needs it. If the tray does not show 稼働中 (running), choose 開始 (start); if the server was quit, launch `tque-server.exe`. On macOS / Linux, check with `tque-server --status`. Then run:
 

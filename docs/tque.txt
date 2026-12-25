@@ -111,14 +111,14 @@ type Task struct {
 
 ### 4.1 コマンド一覧
 
-最上位（第一階層）のタスクは`new <title>`、子タスクは`add <title> --parent ID`で作成する。`add`の`--parent ID`は必須で、省略時は引数エラー（終了コード2）。従来の親指定なしの`add`は`new`に置き換える。`new`は`--parent`を受け付けず、それ以外の作成属性は`add`と共通とする。
+最上位（第一階層）のタスクは`newproject <title>`、子タスクは`add <title> --parent ID`で作成する。`add`の`--parent ID`は必須で、省略時は引数エラー（終了コード2）。従来の親指定なしの`add`は`newproject`に置き換える。`newproject`は`--parent`を受け付けず、それ以外の作成属性は`add`と共通とする。
 
 TUI起動と`ls`の`--root`には短縮形`-r`を使用できる。TUI起動専用の`--collapse-done`には`-c`を使用でき、`--root`（`-r`）との併用を必須とする。
 
 | コマンド | 引数・主要フラグ | 処理内容 |
 | --- | --- | --- |
 | `tque` | `--tui`、`-r, --root <IDまたはタイトル>`、`-c, --collapse-done` | TUIダッシュボードを起動（フラグなしでも起動） |
-| `tque new` | `<title>`、親指定以外の作成属性 | 最上位（親なし）のタスクを作成 |
+| `tque newproject` | `<title>`、親指定以外の作成属性 | 最上位（親なし）のタスクを作成 |
 | `tque add` | `<title>`<br>
 
 <br>`-s, --start <date>`<br>
@@ -153,7 +153,7 @@ TUI起動と`ls`の`--root`には短縮形`-r`を使用できる。TUI起動専�
 空の保存先での例。実際には追加時のIDを使う。
 
 ```text
-tque new "全体設計"
+tque newproject "全体設計"
 tque add "開発作業" --parent 1
 tque add "DB設計" --parent 2
 tque add "API実装" --parent 2 --dep 3
@@ -187,8 +187,8 @@ tque ls --all --tree
 | `j` / `k` (または `↑` / `↓`) | カーソル移動 | リスト内の選択行を移動 |
 | `Space` | 完了トグル | `[ ]` と `[x]` の切り替え (完了時は自動で progress=100) |
 | `+` / `-` | 進捗増減 | 選択中タスクの進捗率を 10% 単位で加減 |
-| `a` | ルートタスク追加 | 最下行プロンプトに入力欄を表示 |
-| `A` (Shift+A) | サブタスク追加 | 選択中タスクを親（ParentID）として追加 |
+| `a` | サブタスク追加 | 選択中タスクを親（ParentID）として追加 |
+| `A` (Shift+A) | ルートタスク追加 | 最下行プロンプトに入力欄を表示 |
 | `e` | タイトル編集 | 選択中タスクの名前をインライン編集 |
 | `s` | 開始日設定 | 日付プロンプト (`today`, `+3d`, `YYYY-MM-DD`, 空欄で解除) |
 | `d` | 期日設定 | 日付プロンプト (開始日と同様) |

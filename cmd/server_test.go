@@ -27,7 +27,7 @@ func TestRequestExportAndImport(t *testing.T) {
 	if out, err := run(h, "request", "old-epoch.never-sent"); err != nil || !strings.Contains(out, "確認不能") {
 		t.Fatal(out, err)
 	}
-	for _, args := range [][]string{{"new", "a"}, {"new", "b"}, {"done", "2"}} {
+	for _, args := range [][]string{{"newproject", "a"}, {"newproject", "b"}, {"done", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -61,7 +61,7 @@ func TestRequestExportAndImport(t *testing.T) {
 func TestMovesAndDependenciesAcrossSubtrees(t *testing.T) {
 	h := t.TempDir()
 	for _, args := range [][]string{
-		{"new", "root"}, {"add", "a", "--parent", "1"}, {"add", "b", "--parent", "1"},
+		{"newproject", "root"}, {"add", "a", "--parent", "1"}, {"add", "b", "--parent", "1"},
 		{"add", "a-child", "--parent", "2"},
 		{"edit", "4", "--dep", "3"},
 		{"edit", "4", "--parent", "1"},

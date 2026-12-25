@@ -92,8 +92,8 @@ func New(o Options) *cobra.Command {
 	var forceTUI bool
 	var serverFlag string
 	root := &cobra.Command{Use: "tque", Short: "階層・依存関係・進捗を管理するタスクキュー", Version: o.Version, SilenceUsage: true, SilenceErrors: true, CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true}}
-	root.Long = "階層・依存関係・進捗を管理するタスクキュー。\n引数なしでTUIを起動します。最上位（第一階層）のタスクはnew、子タスクはadd --parent IDで作成します。"
-	root.Example = "  tque new \"リリース準備\" --due +7d\n  tque add \"保存処理を実装\" --parent 1\n  tque -r 1 -c\n  tque ls -r 1 --tree"
+	root.Long = "階層・依存関係・進捗を管理するタスクキュー。\n引数なしでTUIを起動します。最上位（第一階層）のタスクはnewproject、子タスクはadd --parent IDで作成します。"
+	root.Example = "  tque newproject \"リリース準備\" --due +7d\n  tque add \"保存処理を実装\" --parent 1\n  tque -r 1 -c\n  tque ls -r 1 --tree"
 	root.PersistentFlags().BoolVar(&forceTUI, "tui", false, "TUIを起動（サブコマンドとの併用不可）")
 	root.PersistentFlags().StringVar(&serverFlag, "server", "", "接続先（設定のservers名またはURL。環境変数TQUE_SERVERでも指定可）")
 	root.Args = func(_ *cobra.Command, args []string) error {
@@ -163,18 +163,18 @@ func New(o Options) *cobra.Command {
 		}
 		return nil
 	}
-	for _, op := range []string{"new", "add", "edit", "done", "undone", "rm"} {
-		creating := op == "new" || op == "add"
-		c := &cobra.Command{Use: op + " <id>", Short: map[string]string{"new": "最上位のタスクを作成", "add": "子タスクを追加（--parent必須）", "edit": "属性を編集", "done": "完了にする", "undone": "未完了に戻す", "rm": "タスクを削除"}[op]}
+	for _, op := range []string{"newproject", "add", "edit", "done", "undone", "rm"} {
+		creating := op == "newproject" || op == "add"
+		c := &cobra.Command{Use: op + " <id>", Short: map[string]string{"newproject": "最上位のタスクを作成", "add": "子タスクを追加（--parent必須）", "edit": "属性を編集", "done": "完了にする", "undone": "未完了に戻す", "rm": "タスクを削除"}[op]}
 		if creating {
 			c.Use = op + " <title>"
 			if op == "add" {
 				c.Use += " --parent ID"
-				c.Long = "指定した親の下に子タスクを作成します。--parent IDは必須です。\n最上位（第一階層）のタスクを作成するにはnewを使用してください。"
+				c.Long = "指定した親の下に子タスクを作成します。--parent IDは必須です。\n最上位（第一階層）のタスクを作成するにはnewprojectを使用してください。"
 				c.Example = "  tque add \"保存処理\" --parent 1\n  tque add \"実装\" --parent 2 -p 50\n  tque add \"結合テスト\" --parent 2 --dep 3"
 			} else {
 				c.Long = "最上位（第一階層）の親を持たないタスクを作成します。\n--parentは指定できません。開始日・期日・進捗・依存先・備考はaddと同じように指定できます。\n子タスクを作成するにはadd --parent IDを使用してください。"
-				c.Example = "  tque new \"リリース準備\" --due +7d\n  tque new \"調査\" --note-file memo.txt"
+				c.Example = "  tque newproject \"リリース準備\" --due +7d\n  tque newproject \"調査\" --note-file memo.txt"
 			}
 		}
 		c.Args = func(_ *cobra.Command, a []string) error {
@@ -184,10 +184,10 @@ func New(o Options) *cobra.Command {
 			return nil
 		}
 		if creating || op == "edit" {
-			if op != "new" {
+			if op != "newproject" {
 				parentHelp := "親タスクのID（子孫も一緒に移動）"
 				if op == "add" {
-					parentHelp = "親タスクのID（必須。最上位の作成にはnewを使用）"
+					parentHelp = "親タスクのID（必須。最上位の作成にはnewprojectを使用）"
 				}
 				c.Flags().String("parent", "", parentHelp)
 			}
@@ -198,7 +198,7 @@ func New(o Options) *cobra.Command {
 		}
 		c.RunE = func(c *cobra.Command, a []string) error {
 			if op == "add" && !c.Flags().Changed("parent") {
-				return usage("add requires --parent ID; use new to create a top-level task")
+				return usage("add requires --parent ID; use newproject to create a top-level task")
 			}
 			r := engine.Request{Op: op}
 			if creating {
@@ -599,7 +599,11 @@ func printResult(w io.Writer, r engine.Request, res engine.Result) error {
 					break
 				}
 			}
-			s = fmt.Sprintf("[+] Created task #%d: %s", res.ID, title)
+			kind := "task"
+			if r.Patch.Parent == nil { // tque newproject
+				kind = "new project"
+			}
+			s = fmt.Sprintf("[+] Created %s #%d: %s", kind, res.ID, title)
 		case "edit":
 			s = fmt.Sprintf("[*] Updated task #%d", res.ID)
 		case "done":

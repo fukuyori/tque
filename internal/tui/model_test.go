@@ -208,8 +208,13 @@ func TestInputAndSearchModes(t *testing.T) {
 		t.Fatal(m.mode)
 	}
 	press(m, "esc")
+	press(m, "a")
+	if m.mode != "child" || m.draftID != m.selected {
+		t.Fatal(m.mode, m.draftID)
+	}
+	press(m, "esc")
 	press(m, "A")
-	if m.mode != "child" {
+	if m.mode != "add" {
 		t.Fatal(m.mode)
 	}
 }
@@ -381,7 +386,7 @@ func TestReloadNoticeAndNewTaskSummary(t *testing.T) {
 			t.Fatal(m.notice)
 		}
 	}
-	for _, k := range []string{"a", "/"} {
+	for _, k := range []string{"A", "/"} {
 		press(m, k)
 		summary := strings.Join(m.summary(), "\n")
 		if strings.Contains(summary, "最新:") || strings.Contains(summary, "(#1)") {
@@ -553,7 +558,7 @@ func TestRootFocus(t *testing.T) {
 	}
 	press(m, "right")
 
-	press(m, "a")
+	press(m, "A")
 	if m.mode != "child" || m.draftID != 2 || !strings.Contains(strings.Join(m.summary(), "\n"), "#2 の子を追加（起点）") {
 		t.Fatal(m.mode, m.draftID, m.summary())
 	}
@@ -561,7 +566,7 @@ func TestRootFocus(t *testing.T) {
 	m.Update(press(m, "enter")())
 	added := m.views[m.selected]
 	if added.Title != "Publish" || added.ParentID == nil || *added.ParentID != 2 {
-		t.Fatal("a must add a child of the root", added)
+		t.Fatal("A must add a child of the root", added)
 	}
 
 	// Renumbering the root keeps the focus by internal identity.

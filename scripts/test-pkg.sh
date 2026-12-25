@@ -23,7 +23,7 @@ installer -pkg "$pkg" -target CurrentUserHomeDirectory
 wait_running
 [[ "$(stat -f %Lp "$HOME/Library")" == "$before" ]]
 [[ "$(stat -f %Su "$HOME/.local/lib/tque-server/tque-server")" == "$(id -un)" ]]
-(cd "$repo" && go run . new 'pkg test')
+(cd "$repo" && go run . newproject 'pkg test')
 
 # launchd restarts the server after a crash, but not after --quit.
 first=$(pid); kill -9 "$first"

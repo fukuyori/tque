@@ -48,10 +48,10 @@ bash scripts/build-release.sh "$(go env GOOS)" "$(go env GOARCH)"
 
 表示用IDの付け直しは `tque renumber 8 6`（TUIでは `i`）で行います。削除した番号は再利用しません。0.9以前のデータは `tque import フォルダ` で取り込みます（利用マニュアルを参照）。
 
-最上位（第一階層）のタスクは `new` で作成します。`add` は子タスク用で、`--parent ID` が必須です。`new` でも、親指定以外の作成用属性フラグを使用できます。 従来の親指定なしの `tque add "タイトル"` は、`tque new "タイトル"` に置き換えてください。`add` で `--parent ID` を省略すると、引数エラー（終了コード2）になります。
+最上位（第一階層）のタスクは `newproject` で作成します。`add` は子タスク用で、`--parent ID` が必須です。`newproject` でも、親指定以外の作成用属性フラグを使用できます。 従来の親指定なしの `tque add "タイトル"` は、`tque newproject "タイトル"` に置き換えてください。`add` で `--parent ID` を省略すると、引数エラー（終了コード2）になります。
 
 ```text
-tque new "リリース準備" --due +7d
+tque newproject "リリース準備" --due +7d
 tque add "保存処理" --parent 1
 tque add "保存処理を実装" --parent 2 -p 50
 tque add "結合テスト" --parent 2 --dep 3
@@ -124,7 +124,7 @@ TUIは子を持つタスクをすべて折り畳んだ状態で起動し、最�
 
 ## サーバー
 
-tque 1.1.0では、1台のPC（Windows・macOS・Linux）で動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
+tque 1.2.0では、1台のPC（Windows・macOS・Linux）で動く `tque-server` がSQLiteのDBでタスクを管理します。Windows・macOS・LinuxのCLIとTUIがこのサーバーに接続するので、複数のPCで同じタスクを使えます。1台だけで使う場合も、同じPCでサーバーを動かします。
 
 - Windowsインストーラーはサーバー専用です。サーバーPCでだけ使い、`tque-server.exe` を導入します。サーバーはログオン時に起動し（インストール時に選択。既定はオン）、通知領域（タスクトレイ）に常駐します（開始・停止・再起動・今すぐバックアップ・接続情報を表示・トークンを再発行・終了）。
 - **Linuxのサーバーは、既定ではログインするまで起動しません。** ログインなしでPCの起動時から動かすには、サーバーを動かすアカウントで `loginctl enable-linger` を1回実行します。
@@ -145,11 +145,11 @@ tque 1.1.0では、1台のPC（Windows・macOS・Linux）で動く `tque-server`
 `test-and-package`はブランチpush、`v*`タグのpush、pull request、手動実行で起動します。`VERSION`を検査し、Windows・macOS・Linuxでのテスト成功後、Ubuntu上で5種類のZIPを作成します。WindowsとLinuxはamd64／arm64、macOSはarm64だけです。バージョンは`VERSION`から取得します。
 
 ```text
-tque-1.1.0-windows-amd64.zip
-tque-1.1.0-windows-arm64.zip
-tque-1.1.0-darwin-arm64.zip
-tque-1.1.0-linux-amd64.zip
-tque-1.1.0-linux-arm64.zip
+tque-1.2.0-windows-amd64.zip
+tque-1.2.0-windows-arm64.zip
+tque-1.2.0-darwin-arm64.zip
+tque-1.2.0-linux-amd64.zip
+tque-1.2.0-linux-arm64.zip
 ```
 
 `darwin`はmacOSで、Appleシリコン（arm64）だけに対応します。ZIP内の同名ディレクトリに、クライアント`tque`とサーバー`tque-server`（Windowsは`.exe`付き）、macOS/Linuxでは自動起動の登録用の`service/`、英語・日本語のREADME、CHANGELOG、docs（英語・日本語の利用マニュアルとその画像）、LICENSE、依存ライセンスを同梱します。Unixの実行権限はZIP内に保持します。
@@ -158,9 +158,9 @@ GitHubの **Actions → test-and-package → 成功した実行 → Artifacts** 
 
 ### バージョンタグによるRelease公開
 
-`VERSION`の値と同じ名前のタグをpushします。例えば`1.1.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
+`VERSION`の値と同じ名前のタグをpushします。例えば`1.2.0`です。先に公開対象のソースとワークフロー変更をコミット・pushし、そのコミットへタグを付けてください。タグとVERSIONが不一致なら、テストやパッケージ作成の前に停止します。形式は`v`を付けない`MAJOR.MINOR.PATCH`で、プレリリース用の接尾辞には対応しません。
 
-3 OSのテストと5対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 1.1.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 5個、debパッケージ2個（Linuxのamd64・arm64）と、それぞれの`.sha256`で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
+3 OSのテストと5対象すべてのパッケージ作成に成功した後、同じ実行のArtifactsを取得してZIPとSHA256を確認し、`tque 1.2.0`というタイトルのReleaseを公開します。説明はGitHubが自動生成します。添付はZIP 5個、debパッケージ2個（Linuxのamd64・arm64）と、それぞれの`.sha256`で、リポジトリのReleasesから直接取得できます。これらはアプリ本体であり、署名付きインストーラーではありません。
 
 公開するのは**タグのpush時だけ**です。ブランチpush・pull request・手動実行ではArtifactsの作成までに留めます。公開ジョブだけに組込み`GITHUB_TOKEN`の`contents: write`を付与し、個人アクセストークンは不要です。再実行しても既存Releaseを上書きしません。アップロードが失敗した場合は、残ったRelease／下書きと添付内容を確認してから再試行してください。タグの作成・pushは利用者が明示的に行います。[GitHub CLIのRelease作成仕様](https://cli.github.com/manual/gh_release_create)を参照しています。
 

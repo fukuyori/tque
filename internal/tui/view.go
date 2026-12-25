@@ -111,7 +111,7 @@ func (m *Model) View() tea.View {
 				}
 			} else if i == 0 {
 				if len(m.doc.Tasks) == 0 {
-					lines = append(lines, "タスクはまだありません。a:追加")
+					lines = append(lines, "タスクはまだありません。A:追加")
 				} else {
 					hint := "一致するタスクがありません。"
 					if m.search != "" {
@@ -409,16 +409,16 @@ func (m *Model) footer() string {
 		return "Enter:確定  Esc:取消  左右:文字移動"
 	}
 	if m.width < 60 {
-		return "a:追加 g:番号へ /:検索 f:条件 c:完了表示 Enter:詳細 ?:他 q:終了"
+		return "a:子追加 A:追加 g:番号へ /:検索 f:条件 c:完了表示 Enter:詳細 ?:他 q:終了"
 	}
-	return "↑↓:移動 ←→:階層 Space:完了 a:追加 g:番号へ /:検索 f:条件 c:完了表示 Enter:詳細 ?:他 q:終了"
+	return "↑↓:移動 ←→:階層 Space:完了 a:子追加 A:追加 g:番号へ /:検索 f:条件 c:完了表示 Enter:詳細 ?:他 q:終了"
 }
 func (m *Model) pageLines() []string {
 	var s string
 	if m.mode == "help" {
-		s = "移動\n上下/j/k:選択  左右:折り畳み・親子移動\nJ/K:選択位置固定で下/上へスクロール（空行は飛ばす）\ng:番号を入力してEnterで移動（折り畳まれた祖先は展開）\nEnter:全文詳細  Esc:戻る\n\n追加・編集\na:親なしで追加  A:子として追加\ni:番号変更 e:タイトル s:開始日 t:開始日時 d:期日 p:進捗 l:依存先\nR:登録者 w:担当者 n:備考を外部エディタで編集\nSpace:完了/未完了  +/-:進捗±10（手動固定）\nx/Delete:削除確認 y:削除 n/Esc/Enter:取消\n\n検索・表示\n/:タイトル検索 Enter:条件保持 Esc:開始前へ\n入力中は左右:文字移動、Space・j/k・?:入力文字\n検索適用後は左右:表示上の親子移動\nf:全件→未完了→今日まで→期限超過→着手可能\nc:完了表示切替（全件/未完了。その他の表示条件からは全件へ）\no:ID順/期日順/名前順 r:データ再読込\n一覧のEscは検索だけ解除（表示条件は維持）\n[manual]:手動固定 [note]:備考あり [context]:文脈用祖先 !dep:依存待ち\n\n終了\nq/Ctrl+C:終了。入力中のqは文字\n保存中のCtrl+C:成功後に終了、失敗時は画面に戻る\n\n"
+		s = "移動\n上下/j/k:選択  左右:折り畳み・親子移動\nJ/K:選択位置固定で下/上へスクロール（空行は飛ばす）\ng:番号を入力してEnterで移動（折り畳まれた祖先は展開）\nEnter:全文詳細  Esc:戻る\n\n追加・編集\na:子として追加  A:親なしで追加\ni:番号変更 e:タイトル s:開始日 t:開始日時 d:期日 p:進捗 l:依存先\nR:登録者 w:担当者 n:備考を外部エディタで編集\nSpace:完了/未完了  +/-:進捗±10（手動固定）\nx/Delete:削除確認 y:削除 n/Esc/Enter:取消\n\n検索・表示\n/:タイトル検索 Enter:条件保持 Esc:開始前へ\n入力中は左右:文字移動、Space・j/k・?:入力文字\n検索適用後は左右:表示上の親子移動\nf:全件→未完了→今日まで→期限超過→着手可能\nc:完了表示切替（全件/未完了。その他の表示条件からは全件へ）\no:ID順/期日順/名前順 r:データ再読込\n一覧のEscは検索だけ解除（表示条件は維持）\n[manual]:手動固定 [note]:備考あり [context]:文脈用祖先 !dep:依存待ち\n\n終了\nq/Ctrl+C:終了。入力中のqは文字\n保存中のCtrl+C:成功後に終了、失敗時は画面に戻る\n\n"
 		if m.rootID != 0 {
-			s += fmt.Sprintf("起点\n%s (#%d)\n--root指定中は起点と子孫だけを表示。aは起点の子として追加\n\n", strings.Join(m.rootPath(m.rootID), " > "), m.rootID)
+			s += fmt.Sprintf("起点\n%s (#%d)\n--root指定中は起点と子孫だけを表示。Aは起点の子として追加\n\n", strings.Join(m.rootPath(m.rootID), " > "), m.rootID)
 		}
 		s += "接続先\n" + safe(m.dir) + "\n\n最新の通知\n" + safe(m.notice)
 	} else {

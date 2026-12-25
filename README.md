@@ -46,10 +46,10 @@ The examples below assume the executable is named `tque` and is on PATH. Otherwi
 
 For command details and option tables, see [Commands](docs/user-manual.md#commands), [Add and edit options](docs/user-manual.md#add-and-edit-options), and [Listing, searching, and sorting](docs/user-manual.md#listing-searching-and-sorting) in the user manual.
 
-Use `new` to create a top-level task. Use `add --parent ID` to create a child; the parent is required. `new` accepts the same creation attribute options except `--parent`. Replace previous parentless calls to `tque add "Title"` with `tque new "Title"`. Omitting `--parent ID` from `add` is a usage error (exit code 2).
+Use `newproject` to create a top-level task. Use `add --parent ID` to create a child; the parent is required. `newproject` accepts the same creation attribute options except `--parent`. Replace previous parentless calls to `tque add "Title"` with `tque newproject "Title"`. Omitting `--parent ID` from `add` is a usage error (exit code 2).
 
 ```text
-tque new "Prepare release" --due +7d
+tque newproject "Prepare release" --due +7d
 tque add "Storage work" --parent 1
 tque add "Implement storage" --parent 2 -p 50
 tque add "Integration tests" --parent 2 --dep 3
@@ -125,7 +125,7 @@ Each change is saved individually. Update keys pressed during a save are ignored
 
 ## Server
 
-tque 1.1.0 keeps tasks in an SQLite database managed by `tque-server` on one PC running Windows, macOS, or Linux. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
+tque 1.2.0 keeps tasks in an SQLite database managed by `tque-server` on one PC running Windows, macOS, or Linux. The CLI and TUI on Windows, macOS, and Linux connect to it, so several PCs share the same tasks. A single PC also runs the server locally.
 
 - The Windows installer is for the server only. Use it on the server PC to install `tque-server.exe`. The server starts at logon (an installer option, checked by default) and lives in the notification area (start, stop, restart, back up now, show connection details, renew token, quit).
 - **On Linux the server does not start until you log in, by default.** To run it from boot without a login, run `loginctl enable-linger` once as the account that runs the server.
@@ -148,11 +148,11 @@ The `test-and-package` workflow runs on branch pushes, `v*` tag pushes, pull req
 ZIP names use the version in `VERSION`:
 
 ```text
-tque-1.1.0-windows-amd64.zip
-tque-1.1.0-windows-arm64.zip
-tque-1.1.0-darwin-arm64.zip
-tque-1.1.0-linux-amd64.zip
-tque-1.1.0-linux-arm64.zip
+tque-1.2.0-windows-amd64.zip
+tque-1.2.0-windows-arm64.zip
+tque-1.2.0-darwin-arm64.zip
+tque-1.2.0-linux-amd64.zip
+tque-1.2.0-linux-arm64.zip
 ```
 
 `darwin` means macOS, which is supported on Apple silicon (arm64) only. Each ZIP contains a directory with the same base name, containing the client `tque` and the server `tque-server` (`.exe` on Windows), the `service/` registration files on macOS/Linux, both README languages, CHANGELOG, docs (the English and Japanese user manuals and their images), the application license, and dependency licenses. Unix executables are archived with execute permissions.
@@ -161,9 +161,9 @@ In GitHub, open **Actions → test-and-package → a successful run → Artifact
 
 ### Publish a version-tag release
 
-Push a tag named exactly as the contents of `VERSION`, such as `1.1.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
+Push a tag named exactly as the contents of `VERSION`, such as `1.2.0`. Commit and push the intended source and workflow changes before tagging that commit. A mismatched tag is rejected before testing or packaging. The format is `MAJOR.MINOR.PATCH` without a `v` prefix; prerelease suffixes are not accepted.
 
-After all three OS test jobs and all five packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 1.1.0` with automatically generated notes. The assets are five ZIP files, two deb packages (Linux amd64 and arm64), and a `.sha256` file for each; download them directly from the repository's Releases page. These are application binaries, not signed installers.
+After all three OS test jobs and all five packaging jobs succeed, the release job downloads the artifacts from that same run, checks each ZIP and SHA256, and publishes a release titled `tque 1.2.0` with automatically generated notes. The assets are five ZIP files, two deb packages (Linux amd64 and arm64), and a `.sha256` file for each; download them directly from the repository's Releases page. These are application binaries, not signed installers.
 
 Only a **tag push** publishes a release. Branch pushes, pull requests, and manual workflow dispatch only build artifacts. The release job alone receives `contents: write` through the built-in `GITHUB_TOKEN`; no personal access token is needed. An existing release is not overwritten on reruns. If uploading fails, inspect the existing release/draft and assets before retrying. Tag creation and pushing remain explicit maintainer actions. See [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create).
 

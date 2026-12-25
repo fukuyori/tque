@@ -920,7 +920,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.sort = "id"
 			}
 			m.refresh()
-		case "a":
+		case "A":
 			if m.rootID != 0 {
 				// Under --root a new top-level task would be hidden at once.
 				m.begin("child", "")
@@ -975,7 +975,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				p := strconv.Itoa(max(0, min(100, v.EffectiveProgress+n)))
 				m.revision = m.doc.Revision
 				return m, m.save(engine.Request{Op: "edit", ID: v.ID, Patch: engine.Patch{Progress: &p}})
-			case "A":
+			case "a":
 				m.begin("child", "")
 			case "e":
 				m.begin("title", v.Title)

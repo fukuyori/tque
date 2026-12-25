@@ -25,7 +25,7 @@ func run(home string, args ...string) (string, error) {
 }
 func TestListHideDone(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "linux pending"}, {"new", "linux completed"}, {"done", "2"}} {
+	for _, args := range [][]string{{"newproject", "linux pending"}, {"newproject", "linux completed"}, {"done", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -50,7 +50,7 @@ func TestListHideDone(t *testing.T) {
 
 func TestCommands(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "親", "--due", "today"}, {"add", "子", "--parent", "1", "-p", "60"}, {"done", "2"}, {"done", "1"}, {"undone", "1"}, {"undone", "2"}, {"edit", "2", "-p", "60"}} {
+	for _, args := range [][]string{{"newproject", "親", "--due", "today"}, {"add", "子", "--parent", "1", "-p", "60"}, {"done", "2"}, {"done", "1"}, {"undone", "1"}, {"undone", "2"}, {"edit", "2", "-p", "60"}} {
 		if out, e := run(h, args...); e != nil {
 			t.Fatal(args, out, e)
 		}
@@ -79,7 +79,7 @@ func TestCommands(t *testing.T) {
 		t.Fatal(e)
 	}
 	// Deleted numbers are never reused (§4.5).
-	if out, e := run(h, "new", "after"); e != nil || !strings.Contains(out, "#3") {
+	if out, e := run(h, "newproject", "after"); e != nil || !strings.Contains(out, "#3") {
 		t.Fatal(out, e)
 	}
 }
@@ -101,7 +101,7 @@ func TestParentCompletionAndManualProgress(t *testing.T) {
 		}
 		return rows
 	}
-	exec("new", "parent")
+	exec("newproject", "parent")
 	exec("add", "child", "--parent", "1", "-p", "100")
 	for _, progress := range []string{"0", "100"} {
 		exec("edit", "1", "-p", progress)
@@ -150,7 +150,7 @@ func TestOfflineHelpAndUsage(t *testing.T) {
 			t.Fatal(args, e)
 		}
 	}
-	for _, args := range [][]string{{"ls", "--tree", "--json"}, {"edit", "1"}, {"new", "x", "--due", "none"}, {"edit", "1", "--dep", "none,2"}, {"--tui", "ls"}, {"ls", "--sort", "bad"}, {"ls", "--ready", "--blocked"}} {
+	for _, args := range [][]string{{"ls", "--tree", "--json"}, {"edit", "1"}, {"newproject", "x", "--due", "none"}, {"edit", "1", "--dep", "none,2"}, {"--tui", "ls"}, {"ls", "--sort", "bad"}, {"ls", "--ready", "--blocked"}} {
 		if _, e := run(h, args...); ExitCode(e) != 2 {
 			t.Fatal(args, e)
 		}
@@ -171,7 +171,7 @@ func TestTreeBranches(t *testing.T) {
 
 func TestRootOption(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "Blog"}, {"add", "Design", "--parent", "1"}, {"add", "Draft", "--parent", "2"}, {"new", "Work"}, {"add", "design", "--parent", "4"}} {
+	for _, args := range [][]string{{"newproject", "Blog"}, {"add", "Design", "--parent", "1"}, {"add", "Draft", "--parent", "2"}, {"newproject", "Work"}, {"add", "design", "--parent", "4"}} {
 		if out, e := run(h, args...); e != nil {
 			t.Fatal(args, out, e)
 		}
@@ -201,7 +201,7 @@ func TestRootOption(t *testing.T) {
 	if _, e := run(h, "ls", "--root", "missing"); ExitCode(e) != 1 || !strings.Contains(e.Error(), "NotFound") {
 		t.Fatal(e)
 	}
-	for _, args := range [][]string{{"ls", "--root", "  "}, {"--root", ""}, {"--root", "a\tb"}, {"new", "x", "--root", "1"}, {"done", "1", "--root", "1"}, {"--collapse-done"}, {"--tui", "--collapse-done"}, {"ls", "--root", "1", "--collapse-done"}, {"-c"}, {"--tui", "-c"}, {"ls", "-r", "1", "-c"}, {"add", "x", "--parent", "1", "-r", "1"}, {"new", "x", "-r", "1"}, {"done", "1", "-r", "1"}, {"-r", ""}, {"ls", "-r", "  "}} {
+	for _, args := range [][]string{{"ls", "--root", "  "}, {"--root", ""}, {"--root", "a\tb"}, {"newproject", "x", "--root", "1"}, {"done", "1", "--root", "1"}, {"--collapse-done"}, {"--tui", "--collapse-done"}, {"ls", "--root", "1", "--collapse-done"}, {"-c"}, {"--tui", "-c"}, {"ls", "-r", "1", "-c"}, {"add", "x", "--parent", "1", "-r", "1"}, {"newproject", "x", "-r", "1"}, {"done", "1", "-r", "1"}, {"-r", ""}, {"ls", "-r", "  "}} {
 		if _, e := run(h, args...); ExitCode(e) != 2 {
 			t.Fatal(args, e)
 		}
@@ -249,7 +249,7 @@ func TestReportCommittedResultWithCleanupError(t *testing.T) {
 	out := &bytes.Buffer{}
 	cleanup := model.Err("StorageFailure", "saved; unlock failed")
 	err := reportResult(out, engine.Request{Op: "add"}, result, cleanup)
-	if ExitCode(err) != 1 || !strings.Contains(out.String(), "Created task #7: saved") || !strings.Contains(err.Error(), "saved; unlock failed") {
+	if ExitCode(err) != 1 || !strings.Contains(out.String(), "Created new project #7: saved") || !strings.Contains(err.Error(), "saved; unlock failed") {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
@@ -262,7 +262,7 @@ func TestReportCommittedResultWithCleanupError(t *testing.T) {
 
 func TestTreeGroupSpacing(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "RootA"}, {"add", "ChildA", "--parent", "1"}, {"new", "RootC"}, {"new", "RootD"}} {
+	for _, args := range [][]string{{"newproject", "RootA"}, {"add", "ChildA", "--parent", "1"}, {"newproject", "RootC"}, {"newproject", "RootD"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -283,7 +283,7 @@ func TestTreeGroupSpacing(t *testing.T) {
 
 func TestNameSort(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "Zebra"}, {"new", "Apple"}, {"new", "あ"}, {"new", "Apple"}, {"add", "子B", "--parent", "2"}, {"add", "子A", "--parent", "2"}} {
+	for _, args := range [][]string{{"newproject", "Zebra"}, {"newproject", "Apple"}, {"newproject", "あ"}, {"newproject", "Apple"}, {"add", "子B", "--parent", "2"}, {"add", "子A", "--parent", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
@@ -314,7 +314,7 @@ func TestNameSort(t *testing.T) {
 
 func TestRenumberCLI(t *testing.T) {
 	h := t.TempDir()
-	for _, args := range [][]string{{"new", "first"}, {"new", "second"}, {"new", "third"}, {"add", "child", "--parent", "3"}, {"done", "2"}} {
+	for _, args := range [][]string{{"newproject", "first"}, {"newproject", "second"}, {"newproject", "third"}, {"add", "child", "--parent", "3"}, {"done", "2"}} {
 		if out, err := run(h, args...); err != nil {
 			t.Fatal(out, err)
 		}
