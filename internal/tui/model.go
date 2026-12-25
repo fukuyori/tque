@@ -46,6 +46,7 @@ type Model struct {
 	search, sort, today            string
 	mode, helpReturn               string
 	input                          editor
+	form                           form
 	draftID, revision              int64
 	previousSearch                 string
 	busy, exitPending, uncertain   bool
@@ -639,6 +640,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.uncertain = true
 				m.uncertainID = typed.RequestID
 				m.notice += " / rで結果を確認。再送しません"
+			} else if msg.latest == nil && msg.result.Document.Tasks == nil {
+				if label := m.selectRejected(); label != "" {
+					m.warn(label + ": " + m.notice)
+				}
 			}
 			if msg.latest != nil {
 				numbersChanged := m.acceptDocument(*msg.latest)
@@ -647,11 +652,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.noteFile != "" {
 					// The note text is in the temporary file, not in the input line.
 				} else if numbersChanged && m.mode != "search" {
-					m.notice += " / 番号が変更されたため編集中止。入力案: " + m.input.text
+					m.notice += " / 番号が変更されたため編集中止。入力案: " + m.draftText()
 					m.mode = "list"
 				} else if _, ok := m.views[m.draftID]; !ok && m.mode != "add" && m.mode != "search" {
-					m.notice += " / 対象が消えたため編集中止。入力案: " + m.input.text
+					m.notice += " / 対象が消えたため編集中止。入力案: " + m.draftText()
 					m.mode = "list"
+				} else if m.mode == "form" {
+					m.rebaseForm()
+					m.notice += " / 最新値を反映しました。入力案（*の項目）を保持しています"
 				} else {
 					m.notice += " / 最新値は下部詳細を確認。入力案を保持しています"
 				}
@@ -834,6 +842,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 			}
+			if m.mode == "form" {
+				switch k {
+				case "up", "shift+tab":
+					m.selectField(m.form.index - 1)
+					return m, nil
+				case "down", "tab":
+					m.selectField(m.form.index + 1)
+					return m, nil
+				}
+			}
 			if k == "esc" {
 				if m.mode == "search" {
 					m.search = m.previousSearch
@@ -854,6 +872,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				r, e := m.request()
 				if e != nil {
 					m.warn(e.Error())
+					return m, nil
+				}
+				if m.mode == "form" && r.Patch.Empty() {
+					m.mode = "list"
+					m.notice = fmt.Sprintf("#%d 変更なし", r.ID)
 					return m, nil
 				}
 				return m, m.save(r)
@@ -921,11 +944,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.refresh()
 		case "A":
-			if m.rootID != 0 {
-				// Under --root a new top-level task would be hidden at once.
+			// Add a task on the level of the selected one.
+			v, ok := m.views[m.selected]
+			switch {
+			case m.rootID != 0 && (!ok || v.ID == m.rootID):
+				// A sibling of the --root task would be hidden at once.
+				m.warn("起点と同じ階層には追加できません。a:起点の子を追加")
+			case ok && v.ParentID != nil:
 				m.begin("child", "")
-				m.draftID = m.rootID
-			} else {
+				m.draftID = *v.ParentID
+			default:
 				m.begin("add", "")
 			}
 		default:
@@ -978,33 +1006,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "a":
 				m.begin("child", "")
 			case "e":
-				m.begin("title", v.Title)
+				m.startForm(v)
+			case "E", "shift+e", "shift+E":
+				return m, m.startNote(v)
 			case "i":
 				m.begin("renumber", strconv.FormatInt(v.ID, 10))
-			case "s":
-				m.begin("start", v.StartDate)
-			case "d":
-				m.begin("due", v.DueDate)
-			case "t":
-				m.begin("startat", v.StartAt)
-			case "R":
-				m.begin("registrant", v.Registrant)
-			case "w":
-				m.begin("assignee", v.Assignee)
-			case "p":
-				value := v.ProgressMode
-				if value == "manual" {
-					value = strconv.Itoa(v.Progress)
-				}
-				m.begin("progress", value)
-			case "l":
-				ids := []string{}
-				for _, id := range v.DependsOn {
-					ids = append(ids, strconv.FormatInt(id, 10))
-				}
-				m.begin("deps", strings.Join(ids, ","))
-			case "n":
-				return m, m.startNote(v)
 			case "x", "delete":
 				ids, e := engine.Removal(m.doc, v.ID, true)
 				if e != nil {
@@ -1020,7 +1026,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 func (m *Model) editing() bool {
 	switch m.mode {
-	case "add", "child", "title", "start", "due", "startat", "registrant", "assignee", "progress", "deps", "search", "renumber", "goto":
+	case "add", "child", "form", "search", "renumber", "goto":
 		return true
 	}
 	return false
@@ -1074,31 +1080,12 @@ func (m *Model) request() (engine.Request, error) {
 			r.Patch.ParentSet = true
 			r.Patch.Parent = &p
 		}
-	case "title":
-		r.Patch.Title = &s
-	case "start":
-		r.Patch.Start = &s
-	case "due":
-		r.Patch.Due = &s
-	case "startat":
-		r.Patch.StartAt = &s
-	case "registrant":
-		r.Patch.Registrant = &s
-	case "assignee":
-		r.Patch.Assignee = &s
-	case "progress":
-		r.Patch.Progress = &s
-	case "deps":
-		r.Patch.DepsSet = true
-		if s != "" {
-			for _, v := range strings.Split(s, ",") {
-				id, e := engine.ID(strings.TrimSpace(v))
-				if e != nil {
-					return r, e
-				}
-				r.Patch.Deps = append(r.Patch.Deps, id)
-			}
+	case "form":
+		p, err := m.formPatch()
+		if err != nil {
+			return r, err
 		}
+		r.Patch = p
 	}
 	return r, nil
 }

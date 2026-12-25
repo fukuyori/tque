@@ -96,9 +96,9 @@ Run `tque` without arguments, or use `tque --tui`, in an interactive terminal.
 | J / K | Scroll down / up while keeping the selected screen line fixed |
 | Left/Right | Collapse, expand, or navigate between parent and child |
 | Enter / Esc | Open full details / return |
-| a / A | Add a root task / child of the selected task |
-| e / s / d / p / l | Edit title / start / due / progress / dependencies |
-| n | Edit the note in an external editor; save and close the editor to apply |
+| a / A | Add a child of the selected task / a task on the same level |
+| e | Open the edit screen for the title, dates, progress, dependencies, registrant, and assignee; Enter saves them together |
+| E | Edit the note in an external editor; save and close the editor to apply |
 | i | Renumber the selected task |
 | Space | Toggle completed/incomplete |
 | + / - | Change progress by 10 and switch to manual mode |
@@ -111,7 +111,7 @@ Run `tque` without arguments, or use `tque --tui`, in an interactive terminal.
 | ? | Show help, including the full server address and latest notification |
 | q / Ctrl+C | Quit; q is ordinary text in an input field |
 
-Enter saves an attribute; Esc cancels. Empty date or dependency input clears it. The note editor is taken from the `EDITOR` environment variable; without it, `notepad` is used on Windows and `vi` elsewhere. Full details show the whole note. In search input, Enter keeps the query and Esc restores the previous query. Esc in the task list clears only the search, keeping the filter.
+In the edit screen, Up/Down select a field, Enter saves all changes, and Esc cancels. Empty date or dependency input clears it. The note editor is taken from the `EDITOR` environment variable; without it, `notepad` is used on Windows and `vi` elsewhere. Full details show the whole note. In search input, Enter keeps the query and Esc restores the previous query. Esc in the task list clears only the search, keeping the filter.
 
 To manage several projects, put each project's tasks under a top-level task and start with `tque --root NAME_OR_ID` to show only that task and its descendants. Any task can be the root. If several titles match, the TUI asks which one to open. `tque ls --root NAME_OR_ID` limits a listing the same way. In the TUI, the root and its descendants start expanded; add `--collapse-done` to keep completed tasks collapsed.
 

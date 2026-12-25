@@ -218,6 +218,39 @@ func TestInputAndSearchModes(t *testing.T) {
 		t.Fatal(m.mode)
 	}
 }
+
+// A adds on the level of the selected task, whatever its depth.
+func TestAddSibling(t *testing.T) {
+	m := testModel(t)
+	add := func(key, title string) engine.View {
+		t.Helper()
+		press(m, key)
+		m.input.set(title)
+		m.Update(press(m, "enter")())
+		v := m.views[m.selected]
+		if v.Title != title {
+			t.Fatal(m.notice, v)
+		}
+		return v
+	}
+	m.selected = 1
+	if v := add("A", "top"); v.ParentID != nil {
+		t.Fatal(v)
+	}
+	m.selected = 1
+	child := add("a", "child")
+	if child.ParentID == nil || *child.ParentID != 1 {
+		t.Fatal(child)
+	}
+	if v := add("A", "sibling"); v.ParentID == nil || *v.ParentID != 1 {
+		t.Fatal(v)
+	}
+	m.selected = child.ID
+	grandchild := add("a", "grandchild")
+	if v := add("A", "second grandchild"); *grandchild.ParentID != child.ID || v.ParentID == nil || *v.ParentID != child.ID {
+		t.Fatal(grandchild, v)
+	}
+}
 func TestSaveConflictAndUncertainty(t *testing.T) {
 	m := testModel(t)
 	press(m, "e")
@@ -232,7 +265,7 @@ func TestSaveConflictAndUncertainty(t *testing.T) {
 		t.Fatal("missing save command")
 	}
 	m.Update(c())
-	if m.mode != "title" || m.input.text != "私の入力" || m.doc.Tasks[0].Title != title {
+	if m.mode != "form" || m.input.text != "私の入力" || m.doc.Tasks[0].Title != title {
 		t.Fatal(m.mode, m.input, m.doc)
 	}
 	if !strings.Contains(m.notice, "Conflict") {
@@ -297,7 +330,7 @@ func TestRenderingSizesAndLongContent(t *testing.T) {
 	m.refresh()
 	for _, size := range [][2]int{{80, 24}, {120, 30}, {60, 14}, {40, 10}, {20, 5}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		for _, mode := range []string{"list", "detail", "help", "title"} {
+		for _, mode := range []string{"list", "detail", "help", "form", "add"} {
 			m.mode = mode
 			m.input.set(title)
 			view := m.View()
@@ -310,7 +343,7 @@ func TestRenderingSizesAndLongContent(t *testing.T) {
 					t.Fatalf("%v %s width %d", size, mode, ansi.StringWidth(line))
 				}
 			}
-			if size[0] >= 40 && mode == "title" && !strings.Contains(view.Content, "|") {
+			if size[0] >= 40 && (mode == "form" || mode == "add") && !strings.Contains(view.Content, "|") {
 				t.Fatal("input cursor hidden", size)
 			}
 		}
@@ -558,7 +591,18 @@ func TestRootFocus(t *testing.T) {
 	}
 	press(m, "right")
 
+	press(m, "A") // a sibling of the root would be outside the view
+	if m.mode != "list" || !strings.Contains(m.notice, "起点と同じ階層には追加できません") {
+		t.Fatal(m.mode, m.notice)
+	}
+	m.selected = 3
 	press(m, "A")
+	if m.mode != "child" || m.draftID != 2 {
+		t.Fatal("A must add below the parent of the selected task", m.mode, m.draftID)
+	}
+	press(m, "esc")
+	m.selected = 2
+	press(m, "a")
 	if m.mode != "child" || m.draftID != 2 || !strings.Contains(strings.Join(m.summary(), "\n"), "#2 の子を追加（起点）") {
 		t.Fatal(m.mode, m.draftID, m.summary())
 	}
@@ -566,7 +610,7 @@ func TestRootFocus(t *testing.T) {
 	m.Update(press(m, "enter")())
 	added := m.views[m.selected]
 	if added.Title != "Publish" || added.ParentID == nil || *added.ParentID != 2 {
-		t.Fatal("A must add a child of the root", added)
+		t.Fatal("a must add a child of the root", added)
 	}
 
 	// Renumbering the root keeps the focus by internal identity.

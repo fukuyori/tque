@@ -60,7 +60,7 @@ No arguments, or `--tui`, opens the TUI. An interactive terminal is required. Do
 
 1. Start `tque`.
 2. Press `A` (Shift+A), type `Prepare a document`, and press Enter.
-3. Select the new task, press `d`, enter `+7d`, and press Enter to save its due date.
+3. Select the new task, press `e` to open the edit screen, move to 期日 (due date) with Down, enter `+7d`, and press Enter to save.
 4. Press `a`, type `Plan the outline`, and press Enter to create a child task.
 5. Select the child and press Space to complete it.
 6. Press Enter to open full details, Esc to return, and `q` to quit.
@@ -135,13 +135,10 @@ The layout is designed around 80 columns by 24 rows. Narrower or shorter termina
 | Right | Expand a collapsed parent; otherwise move to a displayed child |
 | Enter | Open full details of the selected task |
 | a | Add a child of the selected task |
-| A | Add a task without a parent |
-| e | Edit title |
+| A | Add a task on the same level as the selected task; with a top-level task selected, or with no tasks, it has no parent |
+| e | Open the edit screen: title, start date, start time, due date, progress, dependencies, registrant, and assignee |
+| E | Edit the note in an external editor |
 | i | Renumber the selected task |
-| s / d | Edit start / due date |
-| p | Edit progress: 0–100 or auto |
-| l (lowercase L) | Edit dependencies, for example 2,3 |
-| n | Edit the note in an external editor |
 | Space | Toggle completed/incomplete |
 | + / - | Adjust progress by 10 and switch to manual mode |
 | x / Delete | Open deletion confirmation |
@@ -158,11 +155,19 @@ Use CLI `edit --parent` to change a parent; descendants move with the task. On a
 
 ### Editing, details, and deletion
 
-In an attribute input, Enter saves and Esc cancels. An empty start date, due date, or dependency input clears that attribute. Progress cannot be empty; enter `auto` to restore automatic calculation.
+In the edit screen (`e`), select a field with Up/Down (or Tab/Shift+Tab) and type. Enter saves all changed fields in one operation. Esc discards all of them.
+
+- Changed fields are marked with `*`. For the selected field, the line below shows the input format and the previous value.
+- If any value is invalid, nothing is saved. The screen moves to that field and shows the reason.
+- An empty start date, start time, due date, dependency list, registrant, or assignee clears that attribute. Separate dependency IDs with commas, for example `2,3`.
+- Progress is 0–100 or `auto` and cannot be empty; enter `auto` to restore automatic calculation.
+- If the same task was changed elsewhere while you were editing, nothing is saved, and the fields you did not change show the latest values. Your changes are kept: check them and press Enter again.
+
+When adding or renumbering a task, Enter saves and Esc cancels.
 
 Left/Right move the text cursor. Home/End or Ctrl+A/Ctrl+E move to the beginning/end. Backspace/Delete remove text. Characters such as `q`, `j`, `k`, and `?` are ordinary input while editing. Ctrl+C quits without saving unconfirmed input.
 
-Press `n` to edit the note. tque writes the current note to a temporary file and opens it in an external editor. Edit the text, save it, and close the editor; the note is saved when the editor exits. Saving an empty file removes the note. Closing the editor without a change saves nothing. The TUI accepts no input while the editor is open.
+Press `E` (Shift+E) in the list to edit the note; it is not part of the edit screen. tque writes the current note to a temporary file and opens it in an external editor. Edit the text, save it, and close the editor; the note is saved when the editor exits. Saving an empty file removes the note. Closing the editor without a change saves nothing. The TUI accepts no input while the editor is open.
 
 - The editor is taken from the `EDITOR` environment variable. Without it, `notepad` is used on Windows and `vi` elsewhere. Arguments are allowed, for example `code --wait`.
 - Use an editor that does not exit until you finish editing. An editor that returns immediately leaves the note unchanged, because tque reads the file before you edit it.
@@ -199,7 +204,7 @@ tque --root 12
 - The root and all of its descendants start expanded. You can still collapse and expand them with Left and Right.
 - With `--collapse-done`, every completed task (including the root) starts with its children collapsed, for example `tque --root Blog --collapse-done`. If the root is completed, only the root is shown. This applies only at startup. `--collapse-done` requires `--root`.
 - If several tasks match, a selection screen lists each candidate with its ID, status, path, and progress. Enter opens the selected task, Esc opens the whole tree, and `q` quits. If nothing matches, the TUI does not start.
-- `A` adds a child of the root; `a` still adds a child of the selected task. Left on the root collapses it but does not move above it. The root follows renumbering. If the root is deleted, the TUI returns to the whole tree and says so.
+- `a` adds a child of the selected task; to add directly below the root, select the root and press `a`. `A` adds on the level of the selected task, except when the root itself is selected: it then shows a warning and adds nothing. Left on the root collapses it but does not move above it. The root follows renumbering. If the root is deleted, the TUI returns to the whole tree and says so.
 - Search, filters, and sorting apply within the root. The root cannot be changed inside the TUI; restart with another value.
 
 ### Concurrent use
@@ -385,7 +390,7 @@ A parent/child relationship describes the breakdown of work. A dependency identi
 There are two progress modes:
 
 - **Automatic (auto):** the default. Setting `auto` discards manual progress and resets the stored value to 0%. An incomplete parent displays the average of its immediate children's effective progress, rounded down. Without children it displays 0%. Completed tasks retain 100% for both stored and displayed progress.
-- **Manual (manual):** setting a number switches to this mode. The value does not follow children. Use `edit ID -p auto`, or `p` then `auto` in the TUI, to return to automatic mode.
+- **Manual (manual):** setting a number switches to this mode. The value does not follow children. Use `edit ID -p auto`, or set progress to `auto` in the TUI edit screen (`e`), to return to automatic mode.
 
 For example, children at 20% and 80% give an automatic parent 50%. In deeper hierarchies, each parent averages its immediate children, not all leaf tasks together.
 

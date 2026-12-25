@@ -12,7 +12,7 @@ import (
 // The command that starts the editor is not run.
 func editNote(t *testing.T, m *Model, text string) string {
 	t.Helper()
-	if c := press(m, "n"); c == nil || !m.busy || m.noteFile == "" {
+	if c := press(m, "E"); c == nil || !m.busy || m.noteFile == "" {
 		t.Fatal("editor not started", m.notice)
 	}
 	path := m.noteFile

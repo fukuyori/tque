@@ -79,6 +79,8 @@ func (m *Model) View() tea.View {
 	}
 	if m.mode == "pick" {
 		lines = m.pickLines()
+	} else if m.mode == "form" {
+		lines = append(m.formLines(), m.noticeLine(), m.footer())
 	} else if m.mode == "detail" || m.mode == "help" {
 		content := m.pageLines()
 		m.page = min(m.page, m.maxPage())
@@ -139,15 +141,7 @@ func (m *Model) View() tea.View {
 				lines = append(lines, "")
 			}
 		}
-		notice := "通知: " + safe(m.notice)
-		if m.warning() {
-			// The label marks a warning without color; fit first so the style covers the whole line.
-			notice = fit("警告: "+safe(m.notice), m.width)
-			if !m.noColor {
-				notice = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("11")).Render(notice)
-			}
-		}
-		lines = append(lines, strings.Repeat("-", m.width), notice, m.footer())
+		lines = append(lines, strings.Repeat("-", m.width), m.noticeLine(), m.footer())
 	}
 	for i := range lines {
 		lines[i] = fit(lines[i], m.width)
@@ -155,6 +149,18 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(strings.Join(lines, "\n"))
 	v.AltScreen = true
 	return v
+}
+
+func (m *Model) noticeLine() string {
+	if !m.warning() {
+		return "通知: " + safe(m.notice)
+	}
+	// The label marks a warning without color; fit first so the style covers the whole line.
+	notice := fit("警告: "+safe(m.notice), m.width)
+	if !m.noColor {
+		notice = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("11")).Render(notice)
+	}
+	return notice
 }
 
 // shortenPath keeps the last segment and drops leading ancestors first.
@@ -316,27 +322,16 @@ func (m *Model) row(v engine.View) string {
 }
 func (m *Model) summary() []string {
 	if m.editing() {
-		label := map[string]string{"add": "新規（親なし）", "child": fmt.Sprintf("#%d の子を追加", m.draftID), "title": "タイトル", "renumber": "番号変更", "goto": "番号へ移動", "start": "開始日", "startat": "開始日時", "registrant": "登録者", "assignee": "担当者", "due": "期日", "progress": "進捗", "deps": "依存ID", "search": "タイトル検索"}[m.mode]
-		line := safe(m.input.text[:m.input.pos]) + "|" + safe(m.input.text[m.input.pos:])
-		pos := ansi.StringWidth(safe(m.input.text[:m.input.pos]))
-		left := max(0, pos-(m.width-4))
-		line = ansi.Cut(line, left, left+m.width)
+		label := map[string]string{"add": "新規（親なし）", "child": fmt.Sprintf("#%d の子を追加", m.draftID), "renumber": "番号変更", "goto": "番号へ移動", "search": "タイトル検索"}[m.mode]
+		line := m.inputLine(m.width)
 		hint := "Enter:保存  Esc:取消"
 		switch m.mode {
 		case "goto":
 			hint = "タスク番号（正の整数） Enter:移動  Esc:取消"
 		case "search":
 			hint = "↑↓/PgUp/PgDn:結果移動  Enter:検索確定  Esc:開始前に戻す"
-		case "start", "due":
-			hint = "YYYY-MM-DD / today / +Nd / 空欄で解除"
-		case "startat":
-			hint = "RFC3339形式 / 空欄で解除"
-		case "progress":
-			hint = "0..100:手動固定 / auto:自動集計"
 		case "renumber":
 			hint = "新しい表示用ID（正の整数）。非表示のタスクも番号変更の対象"
-		case "deps":
-			hint = "カンマ区切りID / 空欄で解除"
 		}
 		latest := ""
 		if v, ok := m.views[m.draftID]; ok && m.mode != "add" && m.mode != "search" && m.mode != "goto" {
@@ -405,20 +400,23 @@ func (m *Model) footer() string {
 	if m.mode == "delete" {
 		return "y:削除  n/Esc/Enter:取消  ?:ヘルプ"
 	}
+	if m.mode == "form" {
+		return "↑↓:項目  Enter:まとめて保存  Esc:取消  左右:文字移動"
+	}
 	if m.editing() {
 		return "Enter:確定  Esc:取消  左右:文字移動"
 	}
 	if m.width < 60 {
-		return "a:子追加 A:追加 g:番号へ /:検索 f:条件 c:完了表示 Enter:詳細 ?:他 q:終了"
+		return "a:子追加 A:同階層 e:編集 Enter:詳細 ?:他 q:終了"
 	}
-	return "↑↓:移動 ←→:階層 Space:完了 a:子追加 A:追加 g:番号へ /:検索 f:条件 c:完了表示 Enter:詳細 ?:他 q:終了"
+	return "↑↓:移動 ←→:階層 Space:完了 a:子追加 A:同階層 e:編集 E:備考 /:検索 Enter:詳細 ?:他 q:終了"
 }
 func (m *Model) pageLines() []string {
 	var s string
 	if m.mode == "help" {
-		s = "移動\n上下/j/k:選択  左右:折り畳み・親子移動\nJ/K:選択位置固定で下/上へスクロール（空行は飛ばす）\ng:番号を入力してEnterで移動（折り畳まれた祖先は展開）\nEnter:全文詳細  Esc:戻る\n\n追加・編集\na:子として追加  A:親なしで追加\ni:番号変更 e:タイトル s:開始日 t:開始日時 d:期日 p:進捗 l:依存先\nR:登録者 w:担当者 n:備考を外部エディタで編集\nSpace:完了/未完了  +/-:進捗±10（手動固定）\nx/Delete:削除確認 y:削除 n/Esc/Enter:取消\n\n検索・表示\n/:タイトル検索 Enter:条件保持 Esc:開始前へ\n入力中は左右:文字移動、Space・j/k・?:入力文字\n検索適用後は左右:表示上の親子移動\nf:全件→未完了→今日まで→期限超過→着手可能\nc:完了表示切替（全件/未完了。その他の表示条件からは全件へ）\no:ID順/期日順/名前順 r:データ再読込\n一覧のEscは検索だけ解除（表示条件は維持）\n[manual]:手動固定 [note]:備考あり [context]:文脈用祖先 !dep:依存待ち\n\n終了\nq/Ctrl+C:終了。入力中のqは文字\n保存中のCtrl+C:成功後に終了、失敗時は画面に戻る\n\n"
+		s = "移動\n上下/j/k:選択  左右:折り畳み・親子移動\nJ/K:選択位置固定で下/上へスクロール（空行は飛ばす）\ng:番号を入力してEnterで移動（折り畳まれた祖先は展開）\nEnter:全文詳細  Esc:戻る\n\n追加・編集\na:子として追加  A:同じ階層に追加\ne:編集画面（タイトル・日付・進捗・依存先・登録者・担当者）\n  上下:項目 Enter:まとめて保存 Esc:取消 *:変更した項目\nE:備考を外部エディタで編集  i:番号変更\nSpace:完了/未完了  +/-:進捗±10（手動固定）\nx/Delete:削除確認 y:削除 n/Esc/Enter:取消\n\n検索・表示\n/:タイトル検索 Enter:条件保持 Esc:開始前へ\n入力中は左右:文字移動、Space・j/k・?:入力文字\n検索適用後は左右:表示上の親子移動\nf:全件→未完了→今日まで→期限超過→着手可能\nc:完了表示切替（全件/未完了。その他の表示条件からは全件へ）\no:ID順/期日順/名前順 r:データ再読込\n一覧のEscは検索だけ解除（表示条件は維持）\n[manual]:手動固定 [note]:備考あり [context]:文脈用祖先 !dep:依存待ち\n\n終了\nq/Ctrl+C:終了。入力中のqは文字\n保存中のCtrl+C:成功後に終了、失敗時は画面に戻る\n\n"
 		if m.rootID != 0 {
-			s += fmt.Sprintf("起点\n%s (#%d)\n--root指定中は起点と子孫だけを表示。Aは起点の子として追加\n\n", strings.Join(m.rootPath(m.rootID), " > "), m.rootID)
+			s += fmt.Sprintf("起点\n%s (#%d)\n--root指定中は起点と子孫だけを表示。起点と同じ階層には追加不可\n\n", strings.Join(m.rootPath(m.rootID), " > "), m.rootID)
 		}
 		s += "接続先\n" + safe(m.dir) + "\n\n最新の通知\n" + safe(m.notice)
 	} else {
